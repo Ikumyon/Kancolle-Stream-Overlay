@@ -1,0 +1,42 @@
+:root, :host {
+  --kco-surface-0: #0E131A;
+  --kco-surface-1: #161E28;
+  --kco-surface-2: #1F2A38;
+  --kco-surface-3: #19222E;
+  --kco-surface-hover: #273445;
+
+  --kco-border-subtle: rgba(148, 163, 184, 0.16);
+  --kco-border-default: rgba(148, 163, 184, 0.24);
+  --kco-border-strong: rgba(56, 189, 248, 0.42);
+  --kco-border-popover: rgba(148, 163, 184, 0.34);
+
+  --kco-text-primary: #F1F5F9;
+  --kco-text-secondary: #94A3B8;
+  --kco-text-muted: #64748B;
+
+  --kco-accent: #38BDF8;
+  --kco-accent-bg: rgba(56, 189, 248, 0.16);
+  --kco-warning: #FBBF24;
+  --kco-warning-bg: rgba(251, 191, 36, 0.16);
+  --kco-success: #34D399;
+  --kco-success-bg: rgba(52, 211, 153, 0.16);
+  --kco-danger: #F87171;
+  --kco-danger-bg: rgba(248, 113, 113, 0.18);
+
+  /* 難易度バッジ専用色 */
+  --kco-diff-kou: #FBBF24;
+  --kco-diff-kou-bg: rgba(251, 191, 36, 0.18);
+  --kco-diff-otsu: #CBD5E1;
+  --kco-diff-otsu-bg: rgba(203, 213, 225, 0.16);
+  --kco-diff-hei: #FB923C;
+  --kco-diff-hei-bg: rgba(251, 146, 60, 0.18);
+  --kco-diff-tei: #34D399;
+  --kco-diff-tei-bg: rgba(52, 211, 153, 0.18);
+
+  --kco-panel-alpha: 0.9;
+  --kco-panel-blur: 12px;
+  --kco-scale: 1;
+
+  --kco-font-sans: "Inter", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --kco-font-mono: "JetBrains Mono", "Geist Mono", "Roboto Mono", "Consolas", monospace;
+}

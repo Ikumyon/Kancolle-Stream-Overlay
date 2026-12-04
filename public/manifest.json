@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kancolle Stream Overlay",
-  "version": "1.0",
+  "version": "2.0.0",
   "description": "艦これ配信用の多機能オーバーレイ",
   "icons": {
     "48": "icon.png",
@@ -17,7 +17,7 @@
     "https://*/*"
   ],
   "background": {
-    "service_worker": "js/background.js"
+    "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html"
@@ -28,21 +28,7 @@
         "<all_urls>"
       ],
       "js": [
-        "js/kcSettings.js",
-        "js/kcUtils.js",
-        "js/kcState.js",
-        "js/kcPersistence.js",
-        "js/kcLayoutView.js",
-        "js/kcCardView.js",
-        "js/kcView.js",
-        "js/kcMedia.js",
-        "js/kcTimer.js",
-        "js/kcSettingsController.js",
-        "js/kcLogic.js",
-        "js/kcEntry.js"
-      ],
-      "css": [
-        "style.css"
+        "content.js"
       ],
       "all_frames": false
     }
