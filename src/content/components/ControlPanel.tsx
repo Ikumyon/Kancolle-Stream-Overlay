@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { IconBackspace, IconClose, IconCloud, IconControl } from '../../shared/Icons.tsx';
 import { fetchActiveCloudTimers } from '../../shared/cloudApi.ts';
-import { calculateRecoveryMinutes, getCloudTimerLabel } from '../../shared/timerLogic.ts';
+import { calculateRecoveryMinutes, getCloudTimerLabel, getCloudTimerParts } from '../../shared/timerLogic.ts';
 import type {
   CloudTimerItem,
   Difficulty,
@@ -683,11 +683,13 @@ export function ControlPanel({
             <div className="kco-cloud-list">
               {cloudTimers.map((item) => {
                 const label = getCloudTimerLabel(item, cloudTick);
+                const parts = getCloudTimerParts(item, cloudTick);
                 const selected = timer.selectedCloudTimer?.id === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    data-kind={parts.kindKey}
                     className={`kco-cloud-item${selected ? ' is-selected' : ''}`}
                     title={label}
                     onClick={() => {
@@ -695,7 +697,13 @@ export function ControlPanel({
                       setCloudOpen(false);
                     }}
                   >
-                    {label}
+                    <span className="kco-cloud-badge">{parts.kindLabel}</span>
+                    <span className="kco-cloud-text">
+                      <span className="kco-cloud-name">{parts.name}</span>{' '}
+                      <span className="kco-cloud-meta">
+                        {parts.endTime} ({parts.remaining})
+                      </span>
+                    </span>
                   </button>
                 );
               })}

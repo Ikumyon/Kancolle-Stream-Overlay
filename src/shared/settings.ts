@@ -1,15 +1,28 @@
-import type { CardConfig, CardId, CardRow, OverlaySettings } from './types.ts';
+import type {
+  CardConfig,
+  CardId,
+  CardRow,
+  CardStack,
+  CardStackEffect,
+  DropRecord,
+  ListPageData,
+  OverlaySettings
+} from './types.ts';
+import { CARD_STACK_EFFECT_LABELS } from './types.ts';
+import { parseListTitle } from './listParser.ts';
 
 export const SETTINGS_STORAGE_KEY = 'kco_settings_v2';
+const CARD_STACK_EFFECTS = Object.keys(CARD_STACK_EFFECT_LABELS) as CardStackEffect[];
 
-export const CARD_IDS: readonly CardId[] = ['map', 'senka', 'bgm', 'list', 'text'];
+export const CARD_IDS: readonly CardId[] = ['map', 'senka', 'bgm', 'list', 'text', 'drop'];
 
 export const CARD_LABELS: Record<CardId, string> = {
   map: '海域',
   senka: '戦果',
   bgm: 'BGM',
   list: 'リスト',
-  text: '自由記述'
+  text: '自由記述',
+  drop: 'ドロップ'
 };
 
 export function createDefaultCards(): CardConfig[] {
@@ -18,7 +31,8 @@ export function createDefaultCards(): CardConfig[] {
     { id: 'senka', row: 1, flex: null },
     { id: 'bgm', row: 1, flex: 1 },
     { id: 'list', row: 2, flex: 1.4 },
-    { id: 'text', row: 2, flex: 1 }
+    { id: 'text', row: 2, flex: 1 },
+    { id: 'drop', row: 3, flex: 1 }
   ];
 }
 
@@ -38,14 +52,23 @@ export const DEFAULT_SETTINGS: OverlaySettings = {
   scale: 1.0,
 
   cards: createDefaultCards(),
+  cardStacks: [],
   bgmEnabled: false,
   bgmHeader: '♪',
   bgmScrollMode: 'normal',
   freeText: '',
   freeTextScrollMode: 'normal',
-  customTitle: '',
-  customList: '',
   scrollSpeed: 50,
+
+  lists: [],
+  activeListId: null,
+  listDisplayMode: 'rotation',
+  listRotationSeconds: 4,
+  autoCreateMapList: true,
+  newMapListTemplate: '周回:+0, 撤退:+0, ボスS:+0, バケツ:+0',
+  readerSyncEnabled: true,
+  dropSortMode: 'count',
+  dropRecentLimit: 5,
 
   timerPresets: [10, 15, 20, 30],
   timerNotify: false,
@@ -116,6 +139,34 @@ export function normalizeCards(input: unknown): CardConfig[] {
   return result;
 }
 
+function normalizeCardStacks(input: unknown, cards: CardConfig[]): CardStack[] {
+  if (!Array.isArray(input)) return [];
+  const rows = new Map(cards.map(({ id, row }) => [id, row]));
+  const usedCards = new Set<CardId>();
+  const ids = new Set<string>();
+  const stacks: CardStack[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { id, members, intervalSeconds, effect, autoWidth } = raw as Record<string, unknown>;
+    if (typeof id !== 'string' || !id || ids.has(id) || !Array.isArray(members)) continue;
+    const valid = [...new Set(members.filter((member): member is CardId => rows.has(member) && !usedCards.has(member)))];
+    const row = rows.get(valid[0]);
+    if (!row) continue;
+    const sameRow = valid.filter(member => rows.get(member) === row);
+    if (sameRow.length < 2) continue;
+    stacks.push({
+      id,
+      members: sameRow,
+      intervalSeconds: Math.round(clampNum(intervalSeconds ?? 4, 4, 1, 60)),
+      effect: enumVal(effect, CARD_STACK_EFFECTS, 'fade'),
+      autoWidth: typeof autoWidth === 'number' && Number.isFinite(autoWidth) && autoWidth > 0 ? autoWidth : null
+    });
+    ids.add(id);
+    sameRow.forEach(member => usedCards.add(member));
+  }
+  return stacks;
+}
+
 export function normalizePresets(
   input: unknown
 ): [number | null, number | null, number | null, number | null] {
@@ -129,8 +180,56 @@ export function normalizePresets(
   return [out[0], out[1], out[2], out[3]];
 }
 
+function normalizeDrops(input: unknown): DropRecord[] {
+  if (!Array.isArray(input)) return [];
+  const out: DropRecord[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.ship !== 'string' || !rec.ship.trim()) continue;
+    const at = Number(rec.at);
+    out.push({
+      ship: rec.ship.trim(),
+      at: Number.isFinite(at) ? at : 0
+    });
+  }
+  return out.slice(-500);
+}
+
+function normalizeLists(input: unknown): ListPageData[] {
+  if (!Array.isArray(input)) return [];
+  const seenIds = new Set<string>();
+  const result: ListPageData[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rec = raw as Record<string, unknown>;
+    const id = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : '';
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const rawTitle = strVal(rec.rawTitle, '');
+    const parsed = parseListTitle(rawTitle);
+    result.push({
+      id,
+      rawTitle,
+      mapKey: parsed.mapKey,
+      title: parsed.title,
+      list: strVal(rec.list, ''),
+      drops: normalizeDrops(rec.drops)
+    });
+  }
+  return result;
+}
+
 export function normalizeSettings(input?: Partial<OverlaySettings> | Record<string, unknown>): OverlaySettings {
   const src = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const lists = normalizeLists(src.lists);
+  const rawActiveId = typeof src.activeListId === 'string' ? src.activeListId : null;
+  const activeListId = rawActiveId && lists.some(item => item.id === rawActiveId)
+    ? rawActiveId
+    : (lists[0]?.id ?? null);
+  const cards = normalizeCards(src.cards);
+
   return {
     timerVisible: boolVal(src.timerVisible, DEFAULT_SETTINGS.timerVisible),
     infoVisible: boolVal(src.infoVisible, DEFAULT_SETTINGS.infoVisible),
@@ -146,15 +245,24 @@ export function normalizeSettings(input?: Partial<OverlaySettings> | Record<stri
     blur: clampNum(src.blur, DEFAULT_SETTINGS.blur, 0, 20),
     scale: clampNum(src.scale, DEFAULT_SETTINGS.scale, 0.5, 1.5),
 
-    cards: normalizeCards(src.cards),
+    cards,
+    cardStacks: normalizeCardStacks(src.cardStacks, cards),
     bgmEnabled: boolVal(src.bgmEnabled, DEFAULT_SETTINGS.bgmEnabled),
     bgmHeader: strVal(src.bgmHeader, DEFAULT_SETTINGS.bgmHeader),
     bgmScrollMode: enumVal(src.bgmScrollMode, ['normal', 'circular'], DEFAULT_SETTINGS.bgmScrollMode),
     freeText: strVal(src.freeText, DEFAULT_SETTINGS.freeText),
     freeTextScrollMode: enumVal(src.freeTextScrollMode, ['normal', 'circular'], DEFAULT_SETTINGS.freeTextScrollMode),
-    customTitle: strVal(src.customTitle, DEFAULT_SETTINGS.customTitle),
-    customList: strVal(src.customList, DEFAULT_SETTINGS.customList),
     scrollSpeed: clampNum(src.scrollSpeed, DEFAULT_SETTINGS.scrollSpeed, 1, 100),
+
+    lists,
+    activeListId,
+    listDisplayMode: enumVal(src.listDisplayMode, ['rotation', 'sortie'], DEFAULT_SETTINGS.listDisplayMode),
+    listRotationSeconds: Math.round(clampNum(src.listRotationSeconds ?? DEFAULT_SETTINGS.listRotationSeconds, DEFAULT_SETTINGS.listRotationSeconds, 1, 60)),
+    autoCreateMapList: boolVal(src.autoCreateMapList, DEFAULT_SETTINGS.autoCreateMapList),
+    newMapListTemplate: strVal(src.newMapListTemplate, DEFAULT_SETTINGS.newMapListTemplate),
+    readerSyncEnabled: boolVal(src.readerSyncEnabled, DEFAULT_SETTINGS.readerSyncEnabled),
+    dropSortMode: enumVal(src.dropSortMode, ['count', 'recent'], DEFAULT_SETTINGS.dropSortMode),
+    dropRecentLimit: Math.round(clampNum(src.dropRecentLimit, DEFAULT_SETTINGS.dropRecentLimit, 1, 30)),
 
     timerPresets: normalizePresets(src.timerPresets),
     timerNotify: boolVal(src.timerNotify, DEFAULT_SETTINGS.timerNotify),
@@ -204,9 +312,17 @@ export function saveSettings(input: Partial<OverlaySettings>): Promise<OverlaySe
   });
 }
 
-export async function updateSettings(patch: Partial<OverlaySettings>): Promise<OverlaySettings> {
-  const current = await loadSettings();
-  return saveSettings({ ...current, ...patch });
+let pendingSettingsUpdate: Promise<unknown> = Promise.resolve();
+
+export function updateSettings(
+  patch: Partial<OverlaySettings> | ((current: OverlaySettings) => Partial<OverlaySettings>)
+): Promise<OverlaySettings> {
+  const update = pendingSettingsUpdate.then(async () => {
+    const current = await loadSettings();
+    return saveSettings({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) });
+  });
+  pendingSettingsUpdate = update.catch(() => undefined);
+  return update;
 }
 
 export function subscribeSettings(listener: (next: OverlaySettings) => void): () => void {

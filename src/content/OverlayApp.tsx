@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { applyListTagTap } from '../shared/listParser.ts';
+import { applyReaderEventToSettings } from '../shared/readerEvents.ts';
+import type { CardLayoutUpdate } from '../shared/cardLayout.ts';
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -14,10 +17,10 @@ import {
   saveWindowLayout
 } from '../shared/storage.ts';
 import type {
-  CardConfig,
   OverlaySettings,
   PageState,
   PanelId,
+  ReaderGameEvent,
   WindowLayout
 } from '../shared/types.ts';
 import { ControlPanel } from './components/ControlPanel.tsx';
@@ -25,6 +28,8 @@ import { InfoPanel } from './components/InfoPanel.tsx';
 import { TimerPanel } from './components/TimerPanel.tsx';
 import { useMediaFeeds } from './hooks/useMediaFeeds.ts';
 import { useTimerEngine } from './hooks/useTimerEngine.ts';
+
+const PANEL_BASE_SCALE = 0.9;
 
 function getDefaultLayout(): Required<WindowLayout> {
   return {
@@ -49,7 +54,14 @@ export function OverlayApp() {
   const [layout, setLayout] = useState<Required<WindowLayout>>(() =>
     mergeWithDefaults(loadWindowLayout())
   );
+  const [viewport, setViewport] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight
+  }));
   const [isEditingInfo, setIsEditingInfo] = useState(false);
+  const processedEventIdsRef = useRef<Set<string>>(new Set());
+  const processedEventQueueRef = useRef<string[]>([]);
+  const panelScale = settings.scale * PANEL_BASE_SCALE;
 
   // 初期設定ロード＆リアルタイム同期
   useEffect(() => {
@@ -57,52 +69,15 @@ export function OverlayApp() {
     return subscribeSettings((next) => setSettings(next));
   }, []);
 
-  // 画面リサイズ時に全パネルを画面内へ補正
+  // 表示時だけ画面内へ補正し、保存する座標は維持する。
   useEffect(() => {
-    const clampAll = () => {
-      setLayout((prev) => {
-        const next: Required<WindowLayout> = {
-          timer: {
-            ...prev.timer,
-            ...clampPosition(
-              prev.timer.left,
-              prev.timer.top,
-              (prev.timer.width ?? 240) * settings.scale,
-              (prev.timer.height ?? 116) * settings.scale,
-              window.innerWidth,
-              window.innerHeight
-            )
-          },
-          info: {
-            ...prev.info,
-            ...clampPosition(
-              prev.info.left,
-              prev.info.top,
-              (prev.info.width ?? 640) * settings.scale,
-              140 * settings.scale,
-              window.innerWidth,
-              window.innerHeight
-            )
-          },
-          control: {
-            ...prev.control,
-            ...clampPosition(
-              prev.control.left,
-              prev.control.top,
-              500 * settings.scale,
-              108 * settings.scale,
-              window.innerWidth,
-              window.innerHeight
-            )
-          }
-        };
-        return next;
-      });
+    const updateViewport = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
     };
-    clampAll();
-    window.addEventListener('resize', clampAll);
-    return () => window.removeEventListener('resize', clampAll);
-  }, [settings.scale]);
+    window.addEventListener('resize', updateViewport);
+    updateViewport();
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
 
   // Popup からのメッセージ受信（位置リセット・情報パネル編集モード切替）
   useEffect(() => {
@@ -148,6 +123,56 @@ export function OverlayApp() {
     });
   }, []);
 
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const data = event.data as
+        | { source?: string; type?: string; mapAreaId?: number; mapNo?: number }
+        | undefined;
+      if (data?.source !== 'kco-reader' || data.type !== 'map') return;
+
+      const { mapAreaId, mapNo } = data;
+      if (typeof mapAreaId !== 'number' || typeof mapNo !== 'number' || mapAreaId <= 0 || mapNo <= 0) {
+        return;
+      }
+
+      const patch: Partial<PageState> =
+        mapAreaId >= 10
+          ? { isEvent: true, mapMajor: String(mapNo) }
+          : { isEvent: false, mapMajor: String(mapAreaId), mapMinor: String(mapNo) };
+
+      handleUpdatePageState(patch);
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [handleUpdatePageState]);
+
+  useEffect(() => {
+    const onReaderEvent = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const data = event.data as
+        | { source?: string; type?: string; version?: number; event?: ReaderGameEvent }
+        | undefined;
+      if (data?.source !== 'kco-reader' || data?.type !== 'event' || data?.version !== 1) return;
+      const gameEvent = data.event;
+      if (!gameEvent || typeof gameEvent.id !== 'string' || !gameEvent.id) return;
+
+      if (processedEventIdsRef.current.has(gameEvent.id)) return;
+      processedEventIdsRef.current.add(gameEvent.id);
+      processedEventQueueRef.current.push(gameEvent.id);
+      if (processedEventQueueRef.current.length > 200) {
+        const oldest = processedEventQueueRef.current.shift();
+        if (oldest) processedEventIdsRef.current.delete(oldest);
+      }
+
+      void updateSettings((current) => applyReaderEventToSettings(current, gameEvent)).then(setSettings);
+    };
+
+    window.addEventListener('message', onReaderEvent);
+    return () => window.removeEventListener('message', onReaderEvent);
+  }, []);
+
   const updatePanelPos = useCallback((id: PanelId, left: number, top: number, persist: boolean) => {
     setLayout((prev) => {
       const next: Required<WindowLayout> = {
@@ -181,14 +206,30 @@ export function OverlayApp() {
     });
   }, []);
 
-  const handleUpdateCards = useCallback((cards: CardConfig[]) => {
-    setSettings((prev) => ({ ...prev, cards }));
-    void updateSettings({ cards });
+  const handleUpdateCards = useCallback(({ cards, cardStacks }: CardLayoutUpdate) => {
+    const patch = cardStacks ? { cards, cardStacks } : { cards };
+    setSettings((prev) => ({ ...prev, ...patch }));
+    void updateSettings((current) => {
+      if (!cardStacks) return patch;
+      const savedStacks = new Map(current.cardStacks.map(stack => [stack.id, stack]));
+      return {
+        cards,
+        cardStacks: cardStacks.map(stack => {
+          const saved = savedStacks.get(stack.id);
+          return saved ? { ...stack, intervalSeconds: saved.intervalSeconds, effect: saved.effect } : stack;
+        })
+      };
+    });
   }, []);
 
-  const handleUpdateList = useCallback((customList: string) => {
-    setSettings((prev) => ({ ...prev, customList }));
-    void updateSettings({ customList });
+  const handleUpdateList = useCallback((listId: string, itemIndex: number) => {
+    void updateSettings((prev) => {
+      const idx = prev.lists.findIndex(item => item.id === listId);
+      if (idx < 0) return {};
+      const nextList = applyListTagTap(prev.lists[idx].list, itemIndex);
+      const lists = prev.lists.map((item, i) => (i === idx ? { ...item, list: nextList } : item));
+      return { lists };
+    }).then(setSettings);
   }, []);
 
   const handleToggleSnap = useCallback(() => {
@@ -203,10 +244,20 @@ export function OverlayApp() {
     settings.timerVisible &&
     (settings.timerMode === 'always' || timer.runState === 'running');
 
+  const getDisplayPosition = (id: PanelId, width: number, height: number) =>
+    clampPosition(
+      layout[id].left,
+      layout[id].top,
+      width * panelScale,
+      height * panelScale,
+      viewport.width,
+      viewport.height
+    );
+
   const rootStyle = {
     '--kco-panel-alpha': String(settings.bgOpacity),
     '--kco-panel-blur': `${settings.blur}px`,
-    '--kco-scale': String(settings.scale)
+    '--kco-scale': String(panelScale)
   } as CSSProperties;
 
   return (
@@ -215,9 +266,8 @@ export function OverlayApp() {
         visible={timerVisible}
         frame={settings.timerFrame}
         clickThrough={settings.timerClickThrough}
-        scale={settings.scale}
-        left={layout.timer.left}
-        top={layout.timer.top}
+        scale={panelScale}
+        {...getDisplayPosition('timer', layout.timer.width ?? 240, layout.timer.height ?? 116)}
         width={layout.timer.width ?? 240}
         height={layout.timer.height ?? 116}
         timer={timer}
@@ -230,9 +280,8 @@ export function OverlayApp() {
       <InfoPanel
         visible={settings.infoVisible}
         frame={settings.infoFrame}
-        scale={settings.scale}
-        left={layout.info.left}
-        top={layout.info.top}
+        scale={panelScale}
+        {...getDisplayPosition('info', layout.info.width ?? 640, 140)}
         width={layout.info.width ?? 640}
         isEditing={isEditingInfo}
         settings={settings}
@@ -252,9 +301,8 @@ export function OverlayApp() {
       <ControlPanel
         visible={settings.controlVisible}
         frame={settings.controlFrame}
-        scale={settings.scale}
-        left={layout.control.left}
-        top={layout.control.top}
+        scale={panelScale}
+        {...getDisplayPosition('control', 500, 108)}
         settings={settings}
         pageState={pageState}
         timer={timer}

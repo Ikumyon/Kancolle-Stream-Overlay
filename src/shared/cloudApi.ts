@@ -22,8 +22,20 @@ export async function cloudRequest<T = unknown>(
   if (!config.enabled) return { ok: false, error: 'クラウド連携が無効' };
   if (!config.url.trim()) return { ok: false, error: 'URL未設定' };
 
-  const cleanUrl = config.url.trim().replace(/\/+$/, '');
-  const url = `${cleanUrl}${path}`;
+  let url: URL;
+  try {
+    url = new URL(config.url.trim());
+  } catch {
+    return { ok: false, error: 'クラウド通知先のURLが無効' };
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    return { ok: false, error: 'クラウド通知先のURLが無効' };
+  }
+  if (url.protocol !== 'https:') {
+    return { ok: false, error: 'クラウド通知先のURLはHTTPSのみ対応' };
+  }
+
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}${path}`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
   if (config.token.trim()) {
     headers['Authorization'] = `Bearer ${config.token.trim()}`;
@@ -37,6 +49,7 @@ export async function cloudRequest<T = unknown>(
     const fetchOptions: RequestInit = {
       method,
       headers,
+      redirect: 'error',
       signal: controller.signal
     };
     if (options.body !== undefined && ['POST', 'PUT', 'PATCH'].includes(method)) {

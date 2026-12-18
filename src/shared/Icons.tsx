@@ -233,3 +233,30 @@ export function IconBrand({ size = 18, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function IconPlus({ size = 14, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, rest)}>
+      <path
+        d="M10 4.5v11M4.5 10h11"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function IconTrash({ size = 14, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, rest)}>
+      <path
+        d="M4.5 6h11M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6M6.5 6v9a1.5 1.5 0 0 0 1.5 1.5h4a1.5 1.5 0 0 0 1.5-1.5V6"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

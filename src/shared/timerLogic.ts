@@ -50,45 +50,74 @@ export function getCloudTargetTime(t: CloudTimerItem): number {
   return Number.isSafeInteger(t.notifyAt) ? (t.notifyAt as number) : t.endAt;
 }
 
-export function getCloudTimerLabel(t: CloudTimerItem, now = Date.now()): string {
+export type CloudTimerKindKey =
+  | 'expedition'
+  | 'repair'
+  | 'akashi'
+  | 'build'
+  | 'fatigue'
+  | 'manual'
+  | 'other';
+
+export interface CloudTimerDisplayParts {
+  kindKey: CloudTimerKindKey;
+  kindLabel: string;
+  name: string;
+  endTime: string;
+  remaining: string;
+}
+
+export function getCloudTimerParts(t: CloudTimerItem, now = Date.now()): CloudTimerDisplayParts {
   const targetTime = getCloudTargetTime(t);
   const remainingSec = Math.max(0, Math.ceil((targetTime - now) / 1000));
-  const endTimeStr = formatClockHHMM(targetTime);
+  const endTime = formatClockHHMM(targetTime);
 
-  let remainingStr: string;
+  let remaining: string;
   if (remainingSec >= 3600) {
     const h = Math.floor(remainingSec / 3600);
     const m = Math.floor((remainingSec % 3600) / 60);
-    remainingStr = `残り${h}時間${m}分`;
+    remaining = `残り${h}時間${m}分`;
   } else {
     const m = Math.floor(remainingSec / 60);
     const s = remainingSec % 60;
-    remainingStr = `残り${m}分${s}秒`;
+    remaining = `残り${m}分${s}秒`;
   }
 
-  let kindPrefix = '[他]';
-  let nameStr = t.name || 'タイマー';
+  let kindKey: CloudTimerKindKey = 'other';
+  let kindLabel = '他';
+  let name = t.name || 'タイマー';
   if (t.kind === 'expedition') {
-    kindPrefix = '[遠征]';
-    nameStr = t.name || `第${t.slot ?? ''}艦隊`;
+    kindKey = 'expedition';
+    kindLabel = '遠征';
+    name = t.name || `第${t.slot ?? ''}艦隊`;
   } else if (t.kind === 'repair') {
-    kindPrefix = '[入渠]';
-    nameStr = t.name || `第${t.slot ?? ''}ドック`;
+    kindKey = 'repair';
+    kindLabel = '入渠';
+    name = t.name || `第${t.slot ?? ''}ドック`;
   } else if (t.kind === 'akashi') {
-    kindPrefix = '[泊地]';
-    nameStr = t.name || '泊地修理';
+    kindKey = 'akashi';
+    kindLabel = '泊地';
+    name = t.name || '泊地修理';
   } else if (t.kind === 'build') {
-    kindPrefix = '[建造]';
-    nameStr = t.name || '建造';
+    kindKey = 'build';
+    kindLabel = '建造';
+    name = t.name || '建造';
   } else if (t.kind === 'fatigue') {
-    kindPrefix = '[疲労]';
-    nameStr = t.name || '疲労回復';
+    kindKey = 'fatigue';
+    kindLabel = '疲労';
+    name = t.name || '疲労回復';
   } else if (t.kind === 'manual') {
-    kindPrefix = '[指定]';
-    nameStr = t.name || 'タイマー';
+    kindKey = 'manual';
+    kindLabel = '指定';
+    name = t.name || 'タイマー';
   }
 
-  return `${kindPrefix} ${nameStr} ${endTimeStr} (${remainingStr})`;
+  return { kindKey, kindLabel, name, endTime, remaining };
+}
+
+export function getCloudTimerLabel(t: CloudTimerItem, now = Date.now()): string {
+  const parts = getCloudTimerParts(t, now);
+  return `[${parts.kindLabel}] ${parts.name} ${parts.endTime} (${parts.remaining})`;
 }
 
 export function getCloudTimerTitle(t: CloudTimerItem): string {

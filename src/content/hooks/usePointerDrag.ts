@@ -21,8 +21,7 @@ export function usePointerDrag({
   const activeIdRef = useRef<number | null>(null);
   const startPtrRef = useRef({ x: 0, y: 0 });
   const startPosRef = useRef({ left: 0, top: 0 });
-  const latestPosRef = useRef({ left, top });
-  latestPosRef.current = { left, top };
+  const latestPosRef = useRef<{ left: number; top: number } | null>(null);
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
@@ -35,6 +34,7 @@ export function usePointerDrag({
       handle.setPointerCapture?.(e.pointerId);
       startPtrRef.current = { x: e.clientX, y: e.clientY };
       startPosRef.current = { left, top };
+      latestPosRef.current = null;
     },
     [left, top]
   );
@@ -58,6 +58,11 @@ export function usePointerDrag({
         window.innerWidth,
         window.innerHeight
       );
+      if (
+        !latestPosRef.current &&
+        clamped.left === startPosRef.current.left &&
+        clamped.top === startPosRef.current.top
+      ) return;
       latestPosRef.current = clamped;
       onMove(clamped.left, clamped.top);
     },
@@ -72,7 +77,9 @@ export function usePointerDrag({
         handle.releasePointerCapture(e.pointerId);
       }
       activeIdRef.current = null;
-      onEnd(latestPosRef.current.left, latestPosRef.current.top);
+      const latestPos = latestPosRef.current;
+      latestPosRef.current = null;
+      if (latestPos) onEnd(latestPos.left, latestPos.top);
     },
     [onEnd]
   );

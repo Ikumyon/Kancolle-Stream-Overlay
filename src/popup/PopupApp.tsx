@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   IconBrand,
   IconCheck,
@@ -6,21 +6,154 @@ import {
   IconDisplay,
   IconEdit,
   IconInfo,
+  IconPlus,
   IconReset,
-  IconTimer
+  IconTimer,
+  IconTrash
 } from '../shared/Icons.tsx';
 import { fetchActiveCloudTimers } from '../shared/cloudApi.ts';
+import { normalizeListChars, normalizeListInput, parseListTitle, validateListSyntax } from '../shared/listParser.ts';
 import {
+  CARD_LABELS,
   createDefaultCards,
   DEFAULT_SETTINGS,
   loadSettings,
   normalizePresets,
-  saveSettings,
-  subscribeSettings
+  subscribeSettings,
+  updateSettings
 } from '../shared/settings.ts';
-import type { OverlaySettings, ScrollMode } from '../shared/types.ts';
+import type { CardStack, DropSortMode, ListDisplayMode, ListPageData, OverlaySettings, ScrollMode } from '../shared/types.ts';
+import { CARD_STACK_EFFECT_LABELS } from '../shared/types.ts';
 
 type TabId = 'display' | 'cards' | 'timer' | 'cloud';
+
+interface NormalizedInputProps {
+  value: string;
+  placeholder?: string;
+  onCommit: (next: string) => void;
+}
+
+/** 入力確定時に強制的に半角正規化する入力欄（IME変換中は邪魔しない） */
+function NormalizedInput({ value, placeholder, onCommit }: NormalizedInputProps) {
+  const [draft, setDraft] = useState(value);
+  const composingRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!composingRef.current) {
+      setDraft(value);
+    }
+  }, [value]);
+
+  const applyChars = (raw: string, cursorPos: number | null) => {
+    const next = normalizeListChars(raw);
+    setDraft(next);
+    onCommit(next);
+    if (cursorPos !== null) {
+      requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (el && document.activeElement === el) {
+          const pos = Math.min(cursorPos, next.length);
+          el.setSelectionRange(pos, pos);
+        }
+      });
+    }
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      className="popup-input"
+      value={draft}
+      placeholder={placeholder}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={(e) => {
+        composingRef.current = false;
+        applyChars(e.currentTarget.value, e.currentTarget.selectionStart);
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        if (composingRef.current) {
+          setDraft(raw);
+          return;
+        }
+        applyChars(raw, e.target.selectionStart);
+      }}
+      onBlur={() => {
+        const next = normalizeListInput(draft);
+        setDraft(next);
+        if (next !== value) {
+          onCommit(next);
+        }
+      }}
+    />
+  );
+}
+
+interface AppearanceRangeProps {
+  label: string;
+  unit: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  decimals?: number;
+  onCommit: (value: number) => void;
+}
+
+function AppearanceRange({ label, unit, value, min, max, step, decimals = 0, onCommit }: AppearanceRangeProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const displayedValue = value.toFixed(decimals);
+
+  const commitNumber = (inputValue: number) => {
+    setDraft(null);
+    if (draft === null || !Number.isFinite(inputValue)) return;
+
+    const bounded = Math.min(max, Math.max(min, inputValue));
+    const steps = Math.round((bounded - min) / step);
+    const next = Number((min + steps * step).toFixed(decimals));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <div className="popup-row">
+      <span className="popup-row-label">{label}</span>
+      <div className="popup-range-wrap">
+        <input
+          type="range"
+          className="popup-range"
+          aria-label={label}
+          min={min}
+          max={max}
+          step={step}
+          value={displayedValue}
+          onChange={(e) => {
+            setDraft(null);
+            onCommit(e.currentTarget.valueAsNumber);
+          }}
+        />
+        <div className="popup-range-number mono">
+          <input
+            type="number"
+            className="popup-input popup-range-input mono"
+            aria-label={`${label}（${unit}）`}
+            min={min}
+            max={max}
+            step={step}
+            value={draft ?? displayedValue}
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            onBlur={(e) => commitNumber(e.currentTarget.valueAsNumber)}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          />
+          <span aria-hidden="true">{unit}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function sendToActiveTab(message: { type: string }): void {
   if (typeof globalThis.chrome === 'undefined' || !chrome.tabs?.query) return;
@@ -38,6 +171,7 @@ function sendToActiveTab(message: { type: string }): void {
 export function PopupApp() {
   const [activeTab, setActiveTab] = useState<TabId>('display');
   const [settings, setSettings] = useState<OverlaySettings>(DEFAULT_SETTINGS);
+  const [editMapPage, setEditMapPage] = useState<string>('ALL');
   const [saveLabel, setSaveLabel] = useState<string>('自動保存');
   const [cloudTestState, setCloudTestState] = useState<{
     kind: 'idle' | 'ok' | 'err';
@@ -45,19 +179,23 @@ export function PopupApp() {
   }>({ kind: 'idle', text: '' });
 
   useEffect(() => {
-    void loadSettings().then((loaded) => setSettings(loaded));
+    void loadSettings().then((loaded) => {
+      setSettings(loaded);
+      setEditMapPage(loaded.activeListId ?? loaded.lists[0]?.id ?? '');
+    });
     return subscribeSettings((next) => setSettings(next));
   }, []);
 
   const commitPatch = useCallback((patch: Partial<OverlaySettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      void saveSettings(next).then(() => {
-        setSaveLabel('保存済み');
-      });
-      return next;
-    });
+    setSettings((prev) => ({ ...prev, ...patch }));
+    void updateSettings(patch).then(() => setSaveLabel('保存済み'));
   }, []);
+
+  const commitStackSettings = (id: string, patch: Partial<Pick<CardStack, 'intervalSeconds' | 'effect'>>) => {
+    const update = (stacks: CardStack[]) => stacks.map(stack => stack.id === id ? { ...stack, ...patch } : stack);
+    setSettings((prev) => ({ ...prev, cardStacks: update(prev.cardStacks) }));
+    void updateSettings(current => ({ cardStacks: update(current.cardStacks) })).then(() => setSaveLabel('保存済み'));
+  };
 
   const handlePresetChange = (idx: number, raw: string) => {
     const nextPresets = [...settings.timerPresets] as [
@@ -214,49 +352,34 @@ export function PopupApp() {
 
             <section className="popup-section">
               <div className="popup-section-title">外観・位置</div>
-              <div className="popup-row">
-                <span className="popup-row-label">背景不透明度</span>
-                <div className="popup-range-wrap">
-                  <input
-                    type="range"
-                    className="popup-range"
-                    min={0}
-                    max={100}
-                    value={Math.round(settings.bgOpacity * 100)}
-                    onChange={(e) => commitPatch({ bgOpacity: Number(e.target.value) / 100 })}
-                  />
-                  <span className="popup-range-val mono">{Math.round(settings.bgOpacity * 100)}%</span>
-                </div>
-              </div>
-              <div className="popup-row">
-                <span className="popup-row-label">ぼかし強度 (Blur)</span>
-                <div className="popup-range-wrap">
-                  <input
-                    type="range"
-                    className="popup-range"
-                    min={0}
-                    max={20}
-                    value={settings.blur}
-                    onChange={(e) => commitPatch({ blur: Number(e.target.value) })}
-                  />
-                  <span className="popup-range-val mono">{settings.blur}px</span>
-                </div>
-              </div>
-              <div className="popup-row">
-                <span className="popup-row-label">表示倍率 (Scale)</span>
-                <div className="popup-range-wrap">
-                  <input
-                    type="range"
-                    className="popup-range"
-                    min={50}
-                    max={150}
-                    step={5}
-                    value={Math.round(settings.scale * 100)}
-                    onChange={(e) => commitPatch({ scale: Number(e.target.value) / 100 })}
-                  />
-                  <span className="popup-range-val mono">{settings.scale.toFixed(2)}x</span>
-                </div>
-              </div>
+              <AppearanceRange
+                label="背景不透明度"
+                unit="%"
+                value={settings.bgOpacity * 100}
+                min={0}
+                max={100}
+                step={1}
+                onCommit={(value) => commitPatch({ bgOpacity: value / 100 })}
+              />
+              <AppearanceRange
+                label="ぼかし強度 (Blur)"
+                unit="px"
+                value={settings.blur}
+                min={0}
+                max={20}
+                step={1}
+                onCommit={(value) => commitPatch({ blur: value })}
+              />
+              <AppearanceRange
+                label="表示倍率 (Scale)"
+                unit="x"
+                value={settings.scale}
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                decimals={2}
+                onCommit={(value) => commitPatch({ scale: value })}
+              />
               <button
                 type="button"
                 className="popup-btn popup-btn-accent"
@@ -274,7 +397,7 @@ export function PopupApp() {
             <section className="popup-section">
               <div className="popup-section-title">パネル上レイアウト編集</div>
               <p className="popup-hint" style={{ margin: 0 }}>
-                情報パネル右上の「編集」から、パネル上で直接カードのドラッグ並替・行移動・境界スナップ幅調整・左上の「AUTO/手動」で自動幅切替・右上の「×」で非表示が行えます。
+                情報パネルの編集モードで、カードをドラッグして配置できます。別の枠の中央に落とすと同じ枠に入り、左端・右端では隣に並びます。
               </p>
               <div className="popup-row">
                 <span className="popup-row-label">幅調整時のスナップ吸着</span>
@@ -300,7 +423,7 @@ export function PopupApp() {
                 <button
                   type="button"
                   className="popup-btn"
-                  onClick={() => commitPatch({ cards: createDefaultCards() })}
+                  onClick={() => commitPatch({ cards: createDefaultCards(), cardStacks: [] })}
                 >
                   <IconReset size={13} />
                   <span>配置を初期化</span>
@@ -309,7 +432,101 @@ export function PopupApp() {
             </section>
 
             <section className="popup-section">
+              <div className="popup-section-title">スタック切り替え</div>
+              {settings.cardStacks.length === 0 ? (
+                <p className="popup-hint" style={{ margin: 0 }}>カードを同じ枠に入れると、ここで切り替えを設定できます。</p>
+              ) : settings.cardStacks.map(stack => (
+                <div className="popup-row-col" key={stack.id}>
+                  <span className="popup-row-label">{stack.members.map(id => CARD_LABELS[id]).join(' / ')}</span>
+                  <label className="popup-row">
+                    <span>表示間隔（秒）</span>
+                    <input
+                      className="popup-input"
+                      style={{ width: '76px' }}
+                      type="number"
+                      min={1}
+                      max={60}
+                      step={1}
+                      defaultValue={stack.intervalSeconds}
+                      onChange={(e) => {
+                        const intervalSeconds = e.currentTarget.valueAsNumber;
+                        if (Number.isInteger(intervalSeconds) && intervalSeconds >= 1 && intervalSeconds <= 60
+                            && intervalSeconds !== stack.intervalSeconds) {
+                          commitStackSettings(stack.id, { intervalSeconds });
+                        }
+                      }}
+                      onBlur={(e) => {
+                        const input = e.currentTarget;
+                        const intervalSeconds = Number.isFinite(input.valueAsNumber)
+                          ? Math.min(60, Math.max(1, Math.round(input.valueAsNumber)))
+                          : stack.intervalSeconds;
+                        input.value = String(intervalSeconds);
+                        if (intervalSeconds !== stack.intervalSeconds) commitStackSettings(stack.id, { intervalSeconds });
+                      }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    />
+                  </label>
+                  <label className="popup-row">
+                    <span>演出</span>
+                    <select
+                      className="popup-select"
+                      style={{ width: '130px' }}
+                      value={stack.effect}
+                      onChange={(e) => commitStackSettings(stack.id, { effect: e.target.value as CardStack['effect'] })}
+                    >
+                      {Object.entries(CARD_STACK_EFFECT_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </section>
+
+            <section className="popup-section">
               <div className="popup-section-title">自由記述・リスト</div>
+              <fieldset className="popup-list-mode">
+                <legend>リストの表示モード</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="list-display-mode"
+                    checked={settings.listDisplayMode === 'rotation'}
+                    onChange={() => commitPatch({ listDisplayMode: 'rotation' as ListDisplayMode })}
+                  />
+                  順送り
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="list-display-mode"
+                    checked={settings.listDisplayMode === 'sortie'}
+                    onChange={() => commitPatch({ listDisplayMode: 'sortie' as ListDisplayMode })}
+                  />
+                  出撃連動
+                </label>
+              </fieldset>
+              {settings.listDisplayMode === 'rotation' && !settings.cardStacks.some(stack => stack.members.includes('list')) ? (
+                <label className="popup-row">
+                  <span className="popup-row-label">表示間隔（秒）</span>
+                  <input
+                    className="popup-input"
+                    style={{ width: '76px' }}
+                    type="number"
+                    min={1}
+                    max={60}
+                    step={1}
+                    defaultValue={settings.listRotationSeconds}
+                    onChange={e => {
+                      const seconds = e.currentTarget.valueAsNumber;
+                      if (Number.isInteger(seconds) && seconds >= 1 && seconds <= 60) {
+                        commitPatch({ listRotationSeconds: seconds });
+                      }
+                    }}
+                    onBlur={e => { e.currentTarget.value = String(settings.listRotationSeconds); }}
+                  />
+                </label>
+              ) : null}
               <div className="popup-row-col">
                 <span className="popup-row-label">自由記述テキスト</span>
                 <input
@@ -334,26 +551,231 @@ export function PopupApp() {
                   <option value="circular">ループ連続</option>
                 </select>
               </div>
-              <div className="popup-row-col">
-                <span className="popup-row-label">リスト見出し</span>
-                <input
-                  type="text"
-                  className="popup-input"
-                  value={settings.customTitle}
-                  placeholder="例: 周回"
-                  onChange={(e) => commitPatch({ customTitle: e.target.value })}
-                />
+              {(() => {
+                const currentList = settings.lists.find(item => item.id === editMapPage) ?? settings.lists[0] ?? null;
+                const updateCurrentList = (updater: (item: ListPageData) => ListPageData) => {
+                  if (!currentList) return;
+                  const lists = settings.lists.map(item => (item.id === currentList.id ? updater(item) : item));
+                  commitPatch({ lists });
+                };
+                const createNewList = () => {
+                  const id = `list_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+                  const rawTitle = '新しいリスト';
+                  const parsed = parseListTitle(rawTitle);
+                  const created: ListPageData = {
+                    id,
+                    rawTitle,
+                    mapKey: parsed.mapKey,
+                    title: parsed.title,
+                    list: '',
+                    drops: []
+                  };
+                  setEditMapPage(id);
+                  commitPatch({ lists: [...settings.lists, created], activeListId: id });
+                };
+
+                return (
+                  <>
+                    <div className="popup-row">
+                      <span className="popup-row-label">リスト一覧 ({settings.lists.length}件)</span>
+                      <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                        <select
+                          className="popup-select"
+                          style={{ width: '130px' }}
+                          value={currentList?.id ?? ''}
+                          disabled={settings.lists.length === 0}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setEditMapPage(next);
+                            commitPatch({ activeListId: next });
+                          }}
+                        >
+                          {settings.lists.length === 0 ? (
+                            <option value="">(リストなし)</option>
+                          ) : (
+                            settings.lists.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.rawTitle || '(無題)'}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                        <button
+                          type="button"
+                          className="popup-btn"
+                          title="新しいリストを作成"
+                          aria-label="新しいリストを作成"
+                          onClick={createNewList}
+                        >
+                          <IconPlus size={14} />
+                        </button>
+                        {currentList ? (
+                          <button
+                            type="button"
+                            className="popup-btn"
+                            title="選択中のリストを削除"
+                            aria-label="選択中のリストを削除"
+                            onClick={() => {
+                              const nextLists = settings.lists.filter(item => item.id !== currentList.id);
+                              const nextId = nextLists[0]?.id ?? null;
+                              setEditMapPage(nextId ?? '');
+                              commitPatch({
+                                lists: nextLists,
+                                activeListId: settings.activeListId === currentList.id ? nextId : settings.activeListId
+                              });
+                            }}
+                          >
+                            <IconTrash size={14} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {currentList ? (
+                      <>
+                        <div className="popup-row-col">
+                          <span className="popup-row-label">
+                            見出し（例: [1-5] キラ付け周回 ⚓ / 今日の目標）
+                          </span>
+                          <input
+                            type="text"
+                            className="popup-input"
+                            value={currentList.rawTitle}
+                            placeholder="[1-5] キラ付け周回 ⚓"
+                            onChange={(e) => {
+                              const rawTitle = e.target.value;
+                              const parsed = parseListTitle(rawTitle);
+                              updateCurrentList(item => ({
+                                ...item,
+                                rawTitle,
+                                mapKey: parsed.mapKey,
+                                title: parsed.title
+                              }));
+                            }}
+                          />
+                        </div>
+                        <div className="popup-row-col">
+                          <span className="popup-row-label">
+                            リスト項目（全角は自動で半角に正規化）
+                          </span>
+                          <NormalizedInput
+                            value={currentList.list}
+                            placeholder="周回:+0, 撤退:+0, ボスS:+0, バケツ:+0"
+                            onCommit={(nextList) => updateCurrentList(item => ({ ...item, list: nextList }))}
+                          />
+                          {(() => {
+                            const syntaxErr = validateListSyntax(currentList.list);
+                            return syntaxErr ? (
+                              <p className="popup-hint" style={{ margin: '2px 0 0', color: '#f87171' }}>
+                                {syntaxErr}
+                              </p>
+                            ) : null;
+                          })()}
+                          <p className="popup-hint" style={{ margin: '2px 0 0' }}>
+                            予約語: 周回 / 撤退 / ボス / S勝利 / ボスS / A勝利 / バケツ / 海域名 / 艦娘名
+                          </p>
+                          <p className="popup-hint" style={{ margin: '2px 0 0' }}>
+                            確率記法: 名前:0.81%（単発） / 名前:~0.81%（上位%・出撃で自動+1）
+                          </p>
+                        </div>
+                      </>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </section>
+
+            <section className="popup-section">
+              <div className="popup-section-title">リーダー連携・海域自動作成・ドロップ</div>
+              <div className="popup-row">
+                <span className="popup-row-label">リーダー自動連携</span>
+                <label className="kco-switch">
+                  <input
+                    type="checkbox"
+                    checked={settings.readerSyncEnabled}
+                    onChange={(e) => commitPatch({ readerSyncEnabled: e.target.checked })}
+                  />
+                  <span className="kco-switch-track" />
+                </label>
+              </div>
+              <div className="popup-row">
+                <span className="popup-row-label">未登録の海域を自動でリスト作成する</span>
+                <label className="kco-switch">
+                  <input
+                    type="checkbox"
+                    aria-label="未登録の海域を自動でリスト作成する"
+                    checked={settings.autoCreateMapList}
+                    onChange={(e) => commitPatch({ autoCreateMapList: e.target.checked })}
+                  />
+                  <span className="kco-switch-track" />
+                </label>
               </div>
               <div className="popup-row-col">
-                <span className="popup-row-label">リスト項目（+値/上限, -値/下限, 通常削除）</span>
-                <input
-                  type="text"
-                  className="popup-input"
-                  value={settings.customList}
-                  placeholder="出撃:+0/5, バケツ:-3/0, 道中支援"
-                  onChange={(e) => commitPatch({ customList: e.target.value })}
+                <span className="popup-row-label">新規海域ページの初期テンプレート</span>
+                <NormalizedInput
+                  value={settings.newMapListTemplate}
+                  placeholder="周回:+0, 撤退:+0, ボスS:+0, バケツ:+0"
+                  onCommit={(next) => commitPatch({ newMapListTemplate: next })}
                 />
               </div>
+              <div className="popup-row">
+                <span className="popup-row-label">ドロップ表示順</span>
+                <select
+                  className="popup-select"
+                  style={{ width: '130px' }}
+                  value={settings.dropSortMode}
+                  onChange={(e) =>
+                    commitPatch({ dropSortMode: e.target.value as DropSortMode })
+                  }
+                >
+                  <option value="count">多い順 (上位 n 件)</option>
+                  <option value="recent">直近 n 件</option>
+                </select>
+              </div>
+              <div className="popup-row">
+                <span className="popup-row-label">表示件数 (n)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  className="popup-input"
+                  style={{ width: '76px' }}
+                  value={settings.dropRecentLimit}
+                  onChange={(e) =>
+                    commitPatch({
+                      dropRecentLimit: Math.max(
+                        1,
+                        Math.min(30, Number.parseInt(e.target.value || '5', 10) || 5)
+                      )
+                    })
+                  }
+                />
+              </div>
+              {(() => {
+                const targetList = settings.lists.find(item => item.id === editMapPage) ?? settings.lists[0] ?? null;
+                const count = targetList?.drops.length ?? 0;
+                return (
+                  <div className="popup-row">
+                    <span className="popup-row-label">
+                      {targetList ? `${targetList.rawTitle || '(無題)'} のドロップ記録 (${count}件)` : 'ドロップ記録 (0件)'}
+                    </span>
+                    <button
+                      type="button"
+                      className="popup-btn"
+                      disabled={!targetList || count === 0}
+                      onClick={() => {
+                        if (!targetList) return;
+                        const lists = settings.lists.map(item => (
+                          item.id === targetList.id ? { ...item, drops: [] } : item
+                        ));
+                        commitPatch({ lists });
+                      }}
+                    >
+                      クリア
+                    </button>
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="popup-section">
