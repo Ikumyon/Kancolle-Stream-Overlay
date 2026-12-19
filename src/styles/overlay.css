@@ -1275,6 +1275,8 @@
   position: fixed;
   z-index: 2147483647;
   pointer-events: auto;
+  transform-origin: top left;
+  transform: scale(var(--kco-scale));
   background: rgba(20, 28, 39, var(--kco-panel-alpha));
   backdrop-filter: blur(var(--kco-panel-blur));
   -webkit-backdrop-filter: blur(var(--kco-panel-blur));
