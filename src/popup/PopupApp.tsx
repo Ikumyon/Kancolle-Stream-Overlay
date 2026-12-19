@@ -374,8 +374,8 @@ export function PopupApp() {
                 label="表示倍率 (Scale)"
                 unit="x"
                 value={settings.scale}
-                min={0.5}
-                max={1.5}
+                min={0.1}
+                max={3}
                 step={0.05}
                 decimals={2}
                 onCommit={(value) => commitPatch({ scale: value })}

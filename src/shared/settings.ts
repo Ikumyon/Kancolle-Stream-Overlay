@@ -243,7 +243,7 @@ export function normalizeSettings(input?: Partial<OverlaySettings> | Record<stri
     snapEnabled: boolVal(src.snapEnabled, DEFAULT_SETTINGS.snapEnabled),
     bgOpacity: clampNum(src.bgOpacity, DEFAULT_SETTINGS.bgOpacity, 0, 1),
     blur: clampNum(src.blur, DEFAULT_SETTINGS.blur, 0, 20),
-    scale: clampNum(src.scale, DEFAULT_SETTINGS.scale, 0.5, 1.5),
+    scale: clampNum(src.scale, DEFAULT_SETTINGS.scale, 0.1, 3.0),
 
     cards,
     cardStacks: normalizeCardStacks(src.cardStacks, cards),

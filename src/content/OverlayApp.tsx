@@ -29,7 +29,7 @@ import { TimerPanel } from './components/TimerPanel.tsx';
 import { useMediaFeeds } from './hooks/useMediaFeeds.ts';
 import { useTimerEngine } from './hooks/useTimerEngine.ts';
 
-const PANEL_BASE_SCALE = 0.9;
+const PANEL_BASE_SCALE = 2.0;
 
 function getDefaultLayout(): Required<WindowLayout> {
   return {
