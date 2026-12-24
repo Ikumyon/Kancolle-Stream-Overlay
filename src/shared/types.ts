@@ -115,6 +115,7 @@ export interface OverlaySettings {
   // Cloudflare (kancolle-notify)
   cloudNotifyEnabled: boolean;
   cloudNotifyUrl: string;
+  cloudDeviceName: string;
   cloudNotifyToken: string;
 }
 
@@ -152,10 +153,10 @@ export interface CloudTimerItem {
   requestId?: string;
   kind: CloudTimerKind;
   name?: string;
-  slot?: number | string;
+  slot?: number | string | null;
   state?: string;
   endAt: number;
-  notifyAt?: number;
+  notifyAt?: number | null;
 }
 
 export interface NowPlayingData {

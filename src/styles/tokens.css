@@ -5,6 +5,19 @@
   --kco-surface-3: #19222E;
   --kco-surface-hover: #273445;
 
+  --kco-surface-0-rgb: 14, 19, 26;
+  --kco-surface-1-rgb: 22, 30, 40;
+  --kco-surface-2-rgb: 35, 49, 66;
+  --kco-border-rgb: 148, 163, 184;
+  --kco-accent-rgb: 56, 189, 248;
+  --kco-warning-rgb: 251, 191, 36;
+  --kco-success-rgb: 52, 211, 153;
+  --kco-danger-rgb: 248, 113, 113;
+  --kco-purple-rgb: 167, 139, 250;
+  --kco-orange-rgb: 251, 146, 60;
+  --kco-teal-rgb: 45, 212, 191;
+  --kco-pink-rgb: 244, 114, 182;
+
   --kco-border-subtle: rgba(148, 163, 184, 0.16);
   --kco-border-default: rgba(148, 163, 184, 0.24);
   --kco-border-strong: rgba(56, 189, 248, 0.42);
@@ -12,7 +25,9 @@
 
   --kco-text-primary: #F1F5F9;
   --kco-text-secondary: #94A3B8;
-  --kco-text-muted: #64748B;
+  --kco-text-muted: #8B9BB0;
+
+  --kco-focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.65);
 
   --kco-accent: #38BDF8;
   --kco-accent-bg: rgba(56, 189, 248, 0.16);
@@ -24,14 +39,18 @@
   --kco-danger-bg: rgba(248, 113, 113, 0.18);
 
   /* 難易度バッジ専用色 */
-  --kco-diff-kou: #FBBF24;
-  --kco-diff-kou-bg: rgba(251, 191, 36, 0.18);
-  --kco-diff-otsu: #CBD5E1;
-  --kco-diff-otsu-bg: rgba(203, 213, 225, 0.16);
-  --kco-diff-hei: #FB923C;
-  --kco-diff-hei-bg: rgba(251, 146, 60, 0.18);
-  --kco-diff-tei: #34D399;
-  --kco-diff-tei-bg: rgba(52, 211, 153, 0.18);
+  --kco-diff-kou: #FDE68A;
+  --kco-diff-kou-bg: rgba(124, 82, 12, calc(0.58 + var(--kco-panel-alpha) * 0.30));
+  --kco-diff-kou-border: rgba(251, 191, 36, 0.58);
+  --kco-diff-otsu: #F1F5F9;
+  --kco-diff-otsu-bg: rgba(64, 78, 96, calc(0.60 + var(--kco-panel-alpha) * 0.30));
+  --kco-diff-otsu-border: rgba(203, 213, 225, 0.55);
+  --kco-diff-hei: #FED7AA;
+  --kco-diff-hei-bg: rgba(132, 58, 16, calc(0.58 + var(--kco-panel-alpha) * 0.30));
+  --kco-diff-hei-border: rgba(251, 146, 60, 0.58);
+  --kco-diff-tei: #A7F3D0;
+  --kco-diff-tei-bg: rgba(14, 98, 70, calc(0.58 + var(--kco-panel-alpha) * 0.30));
+  --kco-diff-tei-border: rgba(52, 211, 153, 0.58);
 
   --kco-panel-alpha: 0.9;
   --kco-panel-blur: 12px;

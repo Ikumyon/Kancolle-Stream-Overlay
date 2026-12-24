@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -27,7 +28,7 @@ interface TimerPanelProps {
   onResizeEnd: (width: number, height: number) => void;
 }
 
-export function TimerPanel({
+export const TimerPanel = memo(function TimerPanel({
   visible,
   frame,
   clickThrough,
@@ -87,10 +88,13 @@ export function TimerPanel({
     setFontSizePx(safe);
   }, []);
 
+  const countdownLen = timer.countdownText.length;
+  const endTimeLen = timer.endTimeText.length;
+
   useLayoutEffect(() => {
     if (!visible) return;
     fitContent();
-  }, [visible, width, height, timer.countdownText, timer.endTimeText, fitContent]);
+  }, [visible, width, height, countdownLen, endTimeLen, fitContent]);
 
   useEffect(() => {
     const body = bodyRef.current;
@@ -187,7 +191,7 @@ export function TimerPanel({
           <IconTimer size={11} />
         </span>
         <span className="kco-drag-title">TIMER</span>
-        <span className="kco-timer-status-pill">{timer.statusLabel}</span>
+        <span className="kco-timer-status-pill" aria-live="polite">{timer.statusLabel}</span>
       </div>
       <div className="kco-timer-body" ref={bodyRef}>
         <div className="kco-timer-stack" ref={stackRef}>
@@ -202,7 +206,8 @@ export function TimerPanel({
         onPointerMove={onResizePointerMove}
         onPointerUp={finishResize}
         onPointerCancel={finishResize}
+        onLostPointerCapture={finishResize}
       />
     </div>
   );
-}
+});

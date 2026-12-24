@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { IconClose } from '../shared/Icons.tsx';
 import { applyListTagTap } from '../shared/listParser.ts';
 import { applyReaderEventToSettings } from '../shared/readerEvents.ts';
 import type { CardLayoutUpdate } from '../shared/cardLayout.ts';
@@ -87,19 +88,19 @@ export function OverlayApp() {
         clearWindowLayout();
         const reset: Required<WindowLayout> = {
           timer: {
-            left: Math.max(0, Math.round((window.innerWidth - 240) / 2)),
-            top: Math.max(0, Math.round((window.innerHeight - 116) / 2) - 90),
+            left: Math.max(0, Math.round((window.innerWidth - 240 * panelScale) / 2)),
+            top: Math.max(0, Math.round((window.innerHeight - 116 * panelScale) / 2) - 90),
             width: 240,
             height: 116
           },
           info: {
-            left: Math.max(0, Math.round((window.innerWidth - 640) / 2)),
-            top: Math.max(0, Math.round((window.innerHeight - 136) / 2)),
+            left: Math.max(0, Math.round((window.innerWidth - 640 * panelScale) / 2)),
+            top: Math.max(0, Math.round((window.innerHeight - 136 * panelScale) / 2)),
             width: 640
           },
           control: {
-            left: Math.max(0, Math.round((window.innerWidth - 500) / 2)),
-            top: Math.max(0, Math.round((window.innerHeight - 108) / 2) + 120)
+            left: Math.max(0, Math.round((window.innerWidth - 500 * panelScale) / 2)),
+            top: Math.max(0, Math.round((window.innerHeight - 108 * panelScale) / 2) + 120)
           }
         };
         setLayout(reset);
@@ -110,7 +111,7 @@ export function OverlayApp() {
     };
     chrome.runtime.onMessage.addListener(handler);
     return () => chrome.runtime.onMessage.removeListener(handler);
-  }, []);
+  }, [panelScale]);
 
   const timer = useTimerEngine(settings);
   const { bgmText, senkaText } = useMediaFeeds(settings.bgmEnabled);
@@ -260,8 +261,28 @@ export function OverlayApp() {
     '--kco-scale': String(panelScale)
   } as CSSProperties;
 
+  const handleTimerMove = useCallback((l: number, t: number) => updatePanelPos('timer', l, t, false), [updatePanelPos]);
+  const handleTimerEnd = useCallback((l: number, t: number) => updatePanelPos('timer', l, t, true), [updatePanelPos]);
+  const handleTimerResizeChange = useCallback((w: number, h: number) => updateTimerSize(w, h, false), [updateTimerSize]);
+  const handleTimerResizeEnd = useCallback((w: number, h: number) => updateTimerSize(w, h, true), [updateTimerSize]);
+  const handleToggleEdit = useCallback(() => setIsEditingInfo((v) => !v), []);
+  const handleInfoMove = useCallback((l: number, t: number) => updatePanelPos('info', l, t, false), [updatePanelPos]);
+  const handleInfoEnd = useCallback((l: number, t: number) => updatePanelPos('info', l, t, true), [updatePanelPos]);
+  const handleInfoResizeChange = useCallback((w: number) => updateInfoWidth(w, false), [updateInfoWidth]);
+  const handleInfoResizeEnd = useCallback((w: number) => updateInfoWidth(w, true), [updateInfoWidth]);
+  const handleControlMove = useCallback((l: number, t: number) => updatePanelPos('control', l, t, false), [updatePanelPos]);
+  const handleControlEnd = useCallback((l: number, t: number) => updatePanelPos('control', l, t, true), [updatePanelPos]);
+
   return (
     <div className="kco-overlay-root" style={rootStyle}>
+      {timer.cloudWarning && (
+        <div className="kco-cloud-warning" role="alert">
+          {timer.cloudWarning}
+          <button type="button" aria-label="警告を閉じる" onClick={timer.dismissCloudWarning}>
+            <IconClose size={14} />
+          </button>
+        </div>
+      )}
       <TimerPanel
         visible={timerVisible}
         frame={settings.timerFrame}
@@ -271,10 +292,10 @@ export function OverlayApp() {
         width={layout.timer.width ?? 240}
         height={layout.timer.height ?? 116}
         timer={timer}
-        onPositionMove={(l, t) => updatePanelPos('timer', l, t, false)}
-        onPositionEnd={(l, t) => updatePanelPos('timer', l, t, true)}
-        onResizeChange={(w, h) => updateTimerSize(w, h, false)}
-        onResizeEnd={(w, h) => updateTimerSize(w, h, true)}
+        onPositionMove={handleTimerMove}
+        onPositionEnd={handleTimerEnd}
+        onResizeChange={handleTimerResizeChange}
+        onResizeEnd={handleTimerResizeEnd}
       />
 
       <InfoPanel
@@ -288,14 +309,14 @@ export function OverlayApp() {
         pageState={pageState}
         bgmText={bgmText}
         senkaText={senkaText}
-        onToggleEdit={() => setIsEditingInfo((v) => !v)}
+        onToggleEdit={handleToggleEdit}
         onToggleSnap={handleToggleSnap}
         onUpdateCards={handleUpdateCards}
         onUpdateList={handleUpdateList}
-        onPositionMove={(l, t) => updatePanelPos('info', l, t, false)}
-        onPositionEnd={(l, t) => updatePanelPos('info', l, t, true)}
-        onResizeChange={(w) => updateInfoWidth(w, false)}
-        onResizeEnd={(w) => updateInfoWidth(w, true)}
+        onPositionMove={handleInfoMove}
+        onPositionEnd={handleInfoEnd}
+        onResizeChange={handleInfoResizeChange}
+        onResizeEnd={handleInfoResizeEnd}
       />
 
       <ControlPanel
@@ -307,8 +328,8 @@ export function OverlayApp() {
         pageState={pageState}
         timer={timer}
         onUpdatePageState={handleUpdatePageState}
-        onPositionMove={(l, t) => updatePanelPos('control', l, t, false)}
-        onPositionEnd={(l, t) => updatePanelPos('control', l, t, true)}
+        onPositionMove={handleControlMove}
+        onPositionEnd={handleControlEnd}
       />
     </div>
   );

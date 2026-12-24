@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -11,6 +12,7 @@ import {
 import {
   IconCheck,
   IconClose,
+  IconEdit,
   IconGrip,
   IconInfo,
   IconMagnet,
@@ -153,7 +155,7 @@ interface SnapCandidate {
   kind: 'align' | 'ratio' | 'auto';
 }
 
-export function InfoPanel({
+export const InfoPanel = memo(function InfoPanel({
   visible,
   frame,
   scale,
@@ -242,9 +244,29 @@ export function InfoPanel({
     suppressClick: false
   });
 
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteKey) return;
+    const id = setTimeout(() => setConfirmDeleteKey(null), 2500);
+    return () => clearTimeout(id);
+  }, [confirmDeleteKey]);
+
+  useEffect(() => {
+    if (!isEditing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onToggleEdit();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isEditing, onToggleEdit]);
+
   const onListPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
     const scroller = e.currentTarget;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (scroller.scrollWidth <= scroller.clientWidth) return;
     listSwipeRef.current = {
       pointerId: e.pointerId,
@@ -777,11 +799,13 @@ export function InfoPanel({
               <span className="kco-list-title">{listTitle}:</span>
             ) : null}
             {parsedList.map((item, idx) => {
+              const deleteKey = `${listPageKey}:${idx}`;
+              const isConfirming = !item.isCounter && confirmDeleteKey === deleteKey;
               const cls = item.isCounter
                 ? item.sign === '+'
                   ? 'kco-tag is-up'
                   : 'kco-tag is-down'
-                : 'kco-tag is-delete';
+                : `kco-tag is-delete${isConfirming ? ' is-confirming' : ''}`;
               return (
                 <button
                   key={`${item.raw}-${idx}`}
@@ -794,13 +818,22 @@ export function InfoPanel({
                         : item.sign === '-'
                           ? 'タップでカウントダウン'
                           : '数値表示'
-                      : 'タップで削除'
+                      : isConfirming
+                        ? 'もう一度タップして削除'
+                        : 'タップで削除確認'
                   }
                   onClick={(ev) => {
                     ev.stopPropagation();
                     if (listSwipeRef.current.suppressClick) {
                       ev.preventDefault();
                       return;
+                    }
+                    if (!item.isCounter) {
+                      if (!isConfirming) {
+                        setConfirmDeleteKey(deleteKey);
+                        return;
+                      }
+                      setConfirmDeleteKey(null);
                     }
                     onUpdateList(listPageKey, idx);
                   }}
@@ -814,7 +847,7 @@ export function InfoPanel({
                       </span>
                     </>
                   ) : (
-                    <span>{item.displayText}</span>
+                    <span>{isConfirming ? `削除? ${item.displayText}` : item.displayText}</span>
                   )}
                 </button>
               );
@@ -905,6 +938,7 @@ export function InfoPanel({
               <button
                 type="button"
                 className={`kco-edit-toggle${settings.snapEnabled ? ' is-active' : ''}`}
+                aria-pressed={settings.snapEnabled}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -917,6 +951,7 @@ export function InfoPanel({
               <button
                 type="button"
                 className="kco-edit-toggle is-active"
+                aria-label="レイアウト編集を完了"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -927,7 +962,24 @@ export function InfoPanel({
                 <span>完了</span>
               </button>
             </div>
-          ) : null}
+          ) : (
+            <div className="kco-header-actions">
+              <button
+                type="button"
+                className="kco-edit-toggle"
+                aria-label="レイアウトを編集"
+                title="カード配置を編集"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleEdit();
+                }}
+              >
+                <IconEdit size={10} />
+                <span>編集</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="kco-info-body" ref={bodyRef}>
@@ -990,6 +1042,8 @@ export function InfoPanel({
                           <button
                             type="button"
                             className={`kco-card-auto-btn${cardCfg.flex === null ? ' is-auto' : ''}`}
+                            aria-pressed={cardCfg.flex === null}
+                            aria-label={`${CARD_LABELS[cardCfg.id]}の幅自動調整切替`}
                             onPointerDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -1015,6 +1069,7 @@ export function InfoPanel({
                                 type="button"
                                 className="kco-card-hide-btn"
                                 title={`${CARD_LABELS[id]}を非表示にする`}
+                                aria-label={`${CARD_LABELS[id]}を非表示にする`}
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={() => onUpdateCards(moveInfoCard(settings, id, { row: 0 }))}
                               >
@@ -1083,6 +1138,7 @@ export function InfoPanel({
           onPointerMove={onResizePointerMove}
           onPointerUp={finishResize}
           onPointerCancel={finishResize}
+          onLostPointerCapture={finishResize}
         />
       </div>
 
@@ -1094,4 +1150,4 @@ export function InfoPanel({
       ) : null}
     </>
   );
-}
+});

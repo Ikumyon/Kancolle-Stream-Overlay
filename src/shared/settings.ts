@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS: OverlaySettings = {
 
   cloudNotifyEnabled: false,
   cloudNotifyUrl: '',
+  cloudDeviceName: '',
   cloudNotifyToken: ''
 };
 
@@ -271,6 +272,7 @@ export function normalizeSettings(input?: Partial<OverlaySettings> | Record<stri
 
     cloudNotifyEnabled: boolVal(src.cloudNotifyEnabled, DEFAULT_SETTINGS.cloudNotifyEnabled),
     cloudNotifyUrl: strVal(src.cloudNotifyUrl, DEFAULT_SETTINGS.cloudNotifyUrl).trim().replace(/\/+$/, ''),
+    cloudDeviceName: strVal(src.cloudDeviceName, DEFAULT_SETTINGS.cloudDeviceName).trim(),
     cloudNotifyToken: strVal(src.cloudNotifyToken, DEFAULT_SETTINGS.cloudNotifyToken).trim()
   };
 }

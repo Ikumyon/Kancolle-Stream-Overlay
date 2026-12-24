@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,20 +30,20 @@ const INPUT_LABELS: Record<InputTargetId, string> = {
   mapMinor: '海域 (小)'
 };
 
-const DIFF_OPTIONS: ReadonlyArray<{ val: Difficulty; label: string }> = [
-  { val: 'kou', label: '甲' },
-  { val: 'otsu', label: '乙' },
-  { val: 'hei', label: '丙' },
-  { val: 'tei', label: '丁' },
-  { val: 'none', label: '無' }
+const DIFF_OPTIONS: ReadonlyArray<{ val: Difficulty; label: string; fullLabel: string }> = [
+  { val: 'kou', label: '甲', fullLabel: '難易度: 甲' },
+  { val: 'otsu', label: '乙', fullLabel: '難易度: 乙' },
+  { val: 'hei', label: '丙', fullLabel: '難易度: 丙' },
+  { val: 'tei', label: '丁', fullLabel: '難易度: 丁' },
+  { val: 'none', label: '無', fullLabel: '難易度: 指定なし' }
 ];
 
-const STATUS_OPTIONS: ReadonlyArray<{ val: MapStatus; label: string }> = [
-  { val: 'gimmick', label: 'ギ' },
-  { val: 'chip', label: '削' },
-  { val: 'last', label: 'ラ' },
-  { val: 'farm', label: '掘' },
-  { val: 'none', label: '無' }
+const STATUS_OPTIONS: ReadonlyArray<{ val: MapStatus; label: string; fullLabel: string }> = [
+  { val: 'gimmick', label: 'ギ', fullLabel: '状態: ギミック' },
+  { val: 'chip', label: '削', fullLabel: '状態: 削り' },
+  { val: 'last', label: 'ラ', fullLabel: '状態: ラストダンス' },
+  { val: 'farm', label: '掘', fullLabel: '状態: 掘り' },
+  { val: 'none', label: '無', fullLabel: '状態: 指定なし' }
 ];
 
 interface ControlPanelProps {
@@ -59,7 +60,7 @@ interface ControlPanelProps {
   onPositionEnd: (left: number, top: number) => void;
 }
 
-export function ControlPanel({
+export const ControlPanel = memo(function ControlPanel({
   visible,
   frame,
   scale,
@@ -76,6 +77,7 @@ export function ControlPanel({
   const numpadRef = useRef<HTMLDivElement>(null);
   const cloudRef = useRef<HTMLDivElement>(null);
   const cloudBtnRef = useRef<HTMLButtonElement>(null);
+  const cloudRequestId = useRef(0);
 
   const inputRefs = useRef<Record<InputTargetId, HTMLInputElement | null>>({
     manual: null,
@@ -139,22 +141,25 @@ export function ControlPanel({
     [onUpdatePageState, pageState.portSupplyOn]
   );
 
-  // テンキー位置計算
-  const positionNumpadFor = useCallback((id: InputTargetId) => {
-    const el = inputRefs.current[id];
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const numW = 164;
-    const numH = 192;
-    const aboveTop = rect.top - numH - 6;
-    const belowTop = rect.bottom + 6;
-    const topPos = aboveTop >= 8 ? aboveTop : Math.min(window.innerHeight - numH - 8, belowTop);
-    const leftPos = Math.min(
-      window.innerWidth - numW - 8,
-      Math.max(8, rect.left + rect.width / 2 - numW / 2)
-    );
-    setNumpadPos({ left: Math.round(leftPos), top: Math.round(topPos) });
-  }, []);
+  // テンキー位置計算（scale を考慮して画面内にクランプ）
+  const positionNumpadFor = useCallback(
+    (id: InputTargetId) => {
+      const el = inputRefs.current[id];
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const numW = 164 * scale;
+      const numH = 236 * scale;
+      const aboveTop = rect.top - numH - 6;
+      const belowTop = rect.bottom + 6;
+      const topPos = aboveTop >= 8 ? aboveTop : Math.max(8, Math.min(window.innerHeight - numH - 8, belowTop));
+      const leftPos = Math.min(
+        window.innerWidth - numW - 8,
+        Math.max(8, rect.left + rect.width / 2 - numW / 2)
+      );
+      setNumpadPos({ left: Math.round(leftPos), top: Math.round(topPos) });
+    },
+    [scale]
+  );
 
   const openNumpad = useCallback(
     (id: InputTargetId) => {
@@ -187,12 +192,32 @@ export function ControlPanel({
   }, [cloudOpen]);
 
   // クラウド設定OFF時は閉じる
-  const cloudAvailable = settings.cloudNotifyEnabled && Boolean(settings.cloudNotifyUrl);
+  const cloudAvailable = settings.cloudNotifyEnabled && Boolean(settings.cloudNotifyUrl && settings.cloudNotifyToken);
   useEffect(() => {
     if (!cloudAvailable && cloudOpen) {
       setCloudOpen(false);
     }
   }, [cloudAvailable, cloudOpen]);
+
+  // Escape キーでポップオーバーを閉じ、元の要素へフォーカスを戻す
+  useEffect(() => {
+    if (!activeInput && !cloudOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeInput) {
+        const targetEl = inputRefs.current[activeInput];
+        setActiveInput(null);
+        targetEl?.focus();
+      } else if (cloudOpen) {
+        setCloudOpen(false);
+        cloudBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeInput, cloudOpen]);
 
   // ポップオーバー外側タップで閉じる（Shadow DOM 境界を越えるため composedPath 使用）
   useEffect(() => {
@@ -276,11 +301,9 @@ export function ControlPanel({
       if (e.key === 'Enter') {
         e.preventDefault();
         setActiveInput(null);
-        if (e.shiftKey) {
-          if (id === 'manual') handleManualStart();
-          else if (id === 'condCurr' || id === 'condTgt') handleCondStart();
-        }
-      } else if (e.key === 'Tab' && id === 'condCurr') {
+        if (id === 'manual') handleManualStart();
+        else if (id === 'condCurr' || id === 'condTgt') handleCondStart();
+      } else if (e.key === 'Tab' && !e.shiftKey && id === 'condCurr') {
         e.preventDefault();
         inputRefs.current.condTgt?.focus();
         openNumpad('condTgt');
@@ -351,11 +374,11 @@ export function ControlPanel({
     const btn = cloudBtnRef.current;
     if (btn) {
       const rect = btn.getBoundingClientRect();
-      const popW = 296;
-      const popH = 260;
+      const popW = 296 * scale;
+      const popH = 260 * scale;
       const aboveTop = rect.top - popH - 6;
-      const topPos = aboveTop >= 8 ? aboveTop : Math.min(window.innerHeight - popH - 8, rect.bottom + 6);
-      const leftPos = Math.min(window.innerWidth - popW - 8, Math.max(8, rect.left - 100));
+      const topPos = aboveTop >= 8 ? aboveTop : Math.max(8, Math.min(window.innerHeight - popH - 8, rect.bottom + 6));
+      const leftPos = Math.min(window.innerWidth - popW - 8, Math.max(8, rect.left - 100 * scale));
       setCloudPos({ left: Math.round(leftPos), top: Math.round(topPos) });
     }
 
@@ -364,11 +387,13 @@ export function ControlPanel({
     setCloudError(null);
     setCloudTimers([]);
 
+    const requestId = ++cloudRequestId.current;
     const result = await fetchActiveCloudTimers({
       enabled: settings.cloudNotifyEnabled,
       url: settings.cloudNotifyUrl,
       token: settings.cloudNotifyToken
     });
+    if (requestId !== cloudRequestId.current) return;
     setCloudLoading(false);
     if (!result.ok) {
       setCloudError(result.error || '取得失敗');
@@ -377,16 +402,34 @@ export function ControlPanel({
     setCloudTimers(result.data || []);
   }, [
     cloudOpen,
+    scale,
     settings.cloudNotifyEnabled,
     settings.cloudNotifyToken,
     settings.cloudNotifyUrl
   ]);
+
+  useEffect(() => {
+    cloudRequestId.current++;
+    setCloudOpen(false);
+    setCloudTimers([]);
+  }, [settings.cloudNotifyUrl, settings.cloudNotifyToken]);
 
   if (!visible) return null;
 
   const validPresets = settings.timerPresets.filter(
     (p): p is number => typeof p === 'number' && Number.isFinite(p) && p > 0
   );
+
+  const manualMins = Number.parseInt(manualText, 10);
+  const manualValid = Number.isFinite(manualMins) && manualMins > 0;
+  const condCurrNum = Number.parseInt(condCurrText, 10);
+  const condTgtNum = Number.parseInt(condTgtText, 10);
+  const condMinutes = calculateRecoveryMinutes(condCurrNum, condTgtNum, {
+    portSupplyOn: pageState.portSupplyOn,
+    interval: settings.portSupplyInterval,
+    amount: settings.portSupplyAmount
+  });
+  const condValid = condMinutes > 0;
 
   const panelClasses = ['kco-panel', 'kco-control-panel', !frame ? 'is-no-frame' : '']
     .filter(Boolean)
@@ -423,6 +466,7 @@ export function ControlPanel({
                 }}
                 type="text"
                 inputMode="numeric"
+                aria-label={INPUT_LABELS.manual}
                 className={`kco-input kco-flex-1${activeInput === 'manual' ? ' is-numpad-target' : ''}`}
                 placeholder="分"
                 value={manualText}
@@ -433,6 +477,8 @@ export function ControlPanel({
               <button
                 type="button"
                 className="kco-btn kco-btn-primary kco-flex-1"
+                disabled={!manualValid}
+                title={manualValid ? `${manualMins}分でタイマー開始` : '1以上の分数を入力してください'}
                 onClick={handleManualStart}
               >
                 設定
@@ -451,6 +497,9 @@ export function ControlPanel({
                   className={`kco-btn kco-btn-toggle${timer.selectedCloudTimer ? ' is-active' : ''}`}
                   style={{ width: '30px', flexShrink: 0 }}
                   title="クラウドタイマー一覧"
+                  aria-label="クラウドタイマー一覧"
+                  aria-expanded={cloudOpen}
+                  aria-haspopup="dialog"
                   onClick={() => void handleCloudBtnClick()}
                 >
                   <IconCloud size={13} />
@@ -481,12 +530,12 @@ export function ControlPanel({
                 className={`kco-btn kco-btn-toggle is-warn${pageState.portSupplyOn ? ' is-active' : ''}`}
                 style={{ width: '28px', flexShrink: 0 }}
                 title="母港給糧艦システム (上限54)"
+                aria-label="母港給糧艦システム (上限54)"
+                aria-pressed={pageState.portSupplyOn}
                 onClick={() => {
                   const nextOn = !pageState.portSupplyOn;
                   onUpdatePageState({ portSupplyOn: nextOn });
                   applyConditionValidation(condCurrText, condTgtText, nextOn);
-                  inputRefs.current.condCurr?.focus();
-                  openNumpad('condCurr');
                 }}
               >
                 給
@@ -497,6 +546,7 @@ export function ControlPanel({
                 }}
                 type="text"
                 inputMode="numeric"
+                aria-label={INPUT_LABELS.condCurr}
                 className={`kco-input kco-flex-1${activeInput === 'condCurr' ? ' is-numpad-target' : ''}`}
                 placeholder="現"
                 value={condCurrText}
@@ -511,6 +561,7 @@ export function ControlPanel({
                 }}
                 type="text"
                 inputMode="numeric"
+                aria-label={INPUT_LABELS.condTgt}
                 className={`kco-input kco-flex-1${activeInput === 'condTgt' ? ' is-numpad-target' : ''}`}
                 placeholder="目"
                 value={condTgtText}
@@ -521,6 +572,8 @@ export function ControlPanel({
               <button
                 type="button"
                 className="kco-btn kco-btn-primary kco-flex-1"
+                disabled={!condValid}
+                title={condValid ? `${condMinutes}分で疲労回復タイマー開始` : '現在疲労 < 目標疲労 となるよう入力してください'}
                 onClick={handleCondStart}
               >
                 設定
@@ -535,13 +588,11 @@ export function ControlPanel({
               <button
                 type="button"
                 className={`kco-btn kco-btn-toggle kco-flex-1${pageState.isEvent ? ' is-active' : ''}`}
+                title="イベント海域"
+                aria-label="イベント海域"
+                aria-pressed={pageState.isEvent}
                 onClick={() => {
-                  const next = !pageState.isEvent;
-                  onUpdatePageState({ isEvent: next });
-                  if (next) {
-                    inputRefs.current.mapMajor?.focus();
-                    openNumpad('mapMajor');
-                  }
+                  onUpdatePageState({ isEvent: !pageState.isEvent });
                 }}
               >
                 E
@@ -552,6 +603,7 @@ export function ControlPanel({
                 }}
                 type="text"
                 inputMode="numeric"
+                aria-label={INPUT_LABELS.mapMajor}
                 className={`kco-input kco-flex-1${activeInput === 'mapMajor' ? ' is-numpad-target' : ''}`}
                 placeholder="1"
                 value={pageState.mapMajor}
@@ -566,6 +618,7 @@ export function ControlPanel({
                 }}
                 type="text"
                 inputMode="numeric"
+                aria-label={INPUT_LABELS.mapMinor}
                 className={`kco-input kco-flex-1${activeInput === 'mapMinor' ? ' is-numpad-target' : ''}`}
                 placeholder="1"
                 value={pageState.mapMinor}
@@ -582,6 +635,9 @@ export function ControlPanel({
                   <button
                     key={opt.val}
                     type="button"
+                    title={opt.fullLabel}
+                    aria-label={opt.fullLabel}
+                    aria-pressed={pageState.diff === opt.val}
                     className={`kco-btn kco-btn-seg${pageState.diff === opt.val ? ' is-active' : ''}`}
                     onClick={() => onUpdatePageState({ diff: opt.val })}
                   >
@@ -598,6 +654,9 @@ export function ControlPanel({
                   <button
                     key={opt.val}
                     type="button"
+                    title={opt.fullLabel}
+                    aria-label={opt.fullLabel}
+                    aria-pressed={pageState.status === opt.val}
                     className={`kco-btn kco-btn-seg${pageState.status === opt.val ? ' is-active' : ''}`}
                     onClick={() => onUpdatePageState({ status: opt.val })}
                   >
@@ -614,6 +673,8 @@ export function ControlPanel({
       {activeInput && settings.numpadEnabled ? (
         <div
           ref={numpadRef}
+          role="dialog"
+          aria-label={`${INPUT_LABELS[activeInput]} テンキー`}
           className="kco-popover kco-numpad"
           style={{ left: `${numpadPos.left}px`, top: `${numpadPos.top}px` }}
         >
@@ -636,6 +697,7 @@ export function ControlPanel({
               type="button"
               className="kco-numpad-key is-fn"
               title="消去"
+              aria-label="1文字消去"
               onClick={handleNumpadBackspace}
             >
               <IconBackspace size={15} />
@@ -644,9 +706,21 @@ export function ControlPanel({
               type="button"
               className="kco-numpad-key is-fn is-close"
               title="閉じる"
+              aria-label="テンキーを閉じる"
               onClick={() => setActiveInput(null)}
             >
               <IconClose size={14} />
+            </button>
+            <button
+              type="button"
+              className="kco-numpad-key is-confirm"
+              onClick={() => {
+                if (activeInput === 'manual') handleManualStart();
+                else if (activeInput === 'condCurr' || activeInput === 'condTgt') handleCondStart();
+                setActiveInput(null);
+              }}
+            >
+              {activeInput === 'manual' || activeInput === 'condCurr' || activeInput === 'condTgt' ? '開始 / 確定' : '確定'}
             </button>
           </div>
         </div>
@@ -656,6 +730,8 @@ export function ControlPanel({
       {cloudOpen ? (
         <div
           ref={cloudRef}
+          role="dialog"
+          aria-label="稼働中クラウドタイマー"
           className="kco-popover kco-cloud-popover"
           style={{ left: `${cloudPos.left}px`, top: `${cloudPos.top}px` }}
         >
@@ -667,7 +743,8 @@ export function ControlPanel({
             <button
               type="button"
               className="kco-btn"
-              style={{ height: '20px', minWidth: '22px' }}
+              style={{ height: '24px', minWidth: '24px' }}
+              aria-label="クラウドタイマー一覧を閉じる"
               onClick={() => setCloudOpen(false)}
             >
               <IconClose size={11} />
@@ -713,4 +790,4 @@ export function ControlPanel({
       ) : null}
     </>
   );
-}
+});

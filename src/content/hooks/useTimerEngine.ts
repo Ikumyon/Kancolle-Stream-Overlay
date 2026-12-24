@@ -15,6 +15,8 @@ export interface TimerEngineState {
   countdownText: string;
   endTimeText: string;
   statusLabel: string;
+  cloudWarning: string;
+  dismissCloudWarning: () => void;
   selectedCloudTimer: CloudTimerItem | null;
   startMinutes: (minutes: number, label?: string) => void;
   selectCloudTimer: (item: CloudTimerItem) => void;
@@ -26,6 +28,8 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
   const [countdownText, setCountdownText] = useState<string>('00:00');
   const [endTimeText, setEndTimeText] = useState<string>('--:--');
   const [statusLabel, setStatusLabel] = useState<string>('待機中');
+  const [cloudWarning, setCloudWarning] = useState('');
+  const reservation = useRef<{ url: string; created?: Promise<boolean> } | null>(null);
   const [selectedCloudTimer, setSelectedCloudTimer] = useState<CloudTimerItem | null>(null);
 
   const endAtRef = useRef<number | null>(null);
@@ -88,7 +92,8 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
       startWithEndTime(endAt, label, '回復完了');
 
       const cur = settingsRef.current;
-      if (cur.cloudNotifyEnabled && cur.cloudNotifyUrl) {
+      reservation.current = null;
+      if (cur.cloudNotifyEnabled && cur.cloudNotifyUrl && cur.cloudNotifyToken) {
         const requestId = `overlay-${Date.now()}`;
         const manualItem: CloudTimerItem = {
           id: `manual:${requestId}`,
@@ -98,7 +103,7 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
           endAt
         };
         setSelectedCloudTimer(manualItem);
-        void postManualCloudTimer(
+        const created = postManualCloudTimer(
           {
             enabled: cur.cloudNotifyEnabled,
             url: cur.cloudNotifyUrl,
@@ -107,9 +112,21 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
           requestId,
           label,
           endAt
-        );
+        ).then(result => {
+          if (!result.ok) {
+            setCloudWarning(`クラウド予約を確認できません。外部通知が届かない可能性があります。\n${result.error}`);
+            if (result.status && result.status < 500) {
+              setSelectedCloudTimer(item => item === manualItem ? null : item);
+              return false;
+            }
+          }
+          // 通信が途切れた場合はサーバー側に予約が残っている可能性がある。
+          return true;
+        });
+        reservation.current = { url: cur.cloudNotifyUrl, created };
       } else {
         setSelectedCloudTimer(null);
+        if (cur.cloudNotifyEnabled) setCloudWarning('外部通知を利用するには設定から端末を登録してください。');
       }
     },
     [startWithEndTime]
@@ -121,6 +138,7 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
       if (normalized.kind === 'manual' && !normalized.requestId && normalized.id.startsWith('manual:')) {
         normalized.requestId = normalized.id.replace('manual:', '');
       }
+      reservation.current = { url: settingsRef.current.cloudNotifyUrl };
       setSelectedCloudTimer(normalized);
       const targetTime = getCloudTargetTime(normalized);
       const title = getCloudTimerTitle(normalized);
@@ -140,16 +158,25 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
 
     // 停止時の安全分岐: 手動タイマーのみクラウド削除、遠征・入渠等はローカル解除のみ
     const active = selectedCloudRef.current;
-    const cur = settingsRef.current;
-    if (active && active.kind === 'manual' && active.requestId && cur.cloudNotifyEnabled && cur.cloudNotifyUrl) {
-      void deleteManualCloudTimer(
-        {
-          enabled: cur.cloudNotifyEnabled,
-          url: cur.cloudNotifyUrl,
-          token: cur.cloudNotifyToken
-        },
-        active.requestId
-      );
+    const source = reservation.current;
+    reservation.current = null;
+    if (active?.kind === 'manual' && active.requestId && source) {
+      const requestId = active.requestId;
+      // ローカル停止は即時に反映し、取消だけは作成応答を待つ。
+      void (async () => {
+        if (source.created && !(await source.created)) return;
+        const cur = settingsRef.current;
+        const result = source.url === cur.cloudNotifyUrl
+          ? await deleteManualCloudTimer({
+              enabled: cur.cloudNotifyEnabled,
+              url: cur.cloudNotifyUrl,
+              token: cur.cloudNotifyToken
+            }, requestId)
+          : { ok: false, error: '接続先が変更されています' };
+        if (!result.ok) {
+          setCloudWarning(`クラウド予約の取消を確認できません。外部通知が届く可能性があります。\n${result.error}`);
+        }
+      })();
     }
     setSelectedCloudTimer(null);
   }, [clearTick]);
@@ -163,6 +190,8 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
     countdownText,
     endTimeText,
     statusLabel,
+    cloudWarning,
+    dismissCloudWarning: () => setCloudWarning(''),
     selectedCloudTimer,
     startMinutes,
     selectCloudTimer,

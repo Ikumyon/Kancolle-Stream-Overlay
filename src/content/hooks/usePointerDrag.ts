@@ -88,6 +88,7 @@ export function usePointerDrag({
     onPointerDown,
     onPointerMove,
     onPointerUp: finishDrag,
-    onPointerCancel: finishDrag
+    onPointerCancel: finishDrag,
+    onLostPointerCapture: finishDrag
   };
 }

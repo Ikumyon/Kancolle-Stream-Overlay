@@ -64,13 +64,14 @@ export function MarqueeText({ text, mode, scrollSpeed }: MarqueeTextProps) {
           <span
             ref={measureRef}
             className="kco-scroll-text"
+            aria-hidden="true"
             style={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none' }}
           >
             {text}
           </span>
           <div className="kco-circular-wrap" style={style}>
             <span className="kco-circular-item">{text}</span>
-            <span className="kco-circular-item">{text}</span>
+            <span className="kco-circular-item" aria-hidden="true">{text}</span>
           </div>
         </>
       ) : (
@@ -78,6 +79,7 @@ export function MarqueeText({ text, mode, scrollSpeed }: MarqueeTextProps) {
           <span
             ref={measureRef}
             className="kco-scroll-text"
+            aria-hidden="true"
             style={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none' }}
           >
             {text}

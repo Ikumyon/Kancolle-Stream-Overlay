@@ -37,6 +37,7 @@ html, body {
 }
 
 .popup-header-title {
+  margin: 0;
   font-size: 13px;
   font-weight: 700;
   display: flex;
@@ -55,6 +56,18 @@ html, body {
   background: var(--kco-success-bg);
   color: var(--kco-success);
   border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.popup-autosave-pill.is-saving {
+  background: var(--kco-accent-bg);
+  color: var(--kco-accent);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.popup-autosave-pill.is-err {
+  background: var(--kco-danger-bg);
+  color: var(--kco-danger);
+  border-color: rgba(248, 113, 113, 0.45);
 }
 
 .popup-tabs {
@@ -94,6 +107,13 @@ html, body {
   border-color: rgba(56, 189, 248, 0.35);
 }
 
+.popup-tab:focus-visible,
+.popup-btn:focus-visible,
+.popup-range:focus-visible {
+  outline: none;
+  box-shadow: var(--kco-focus-ring);
+}
+
 .popup-body {
   flex: 1 1 0;
   overflow-y: auto;
@@ -101,6 +121,25 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.popup-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.popup-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.popup-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+}
+
+.popup-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.52);
 }
 
 .popup-section {
@@ -128,10 +167,19 @@ html, body {
 .popup-list-mode input { margin: 0; accent-color: var(--kco-accent); }
 
 .popup-section-title {
+  margin: 0;
   font-size: 11px;
   font-weight: 700;
   color: var(--kco-text-secondary);
   letter-spacing: 0.04em;
+}
+
+.popup-subsection-muted {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0.48;
+  transition: opacity 0.15s ease;
 }
 
 .popup-row {
@@ -204,6 +252,10 @@ html, body {
   background: var(--kco-accent);
 }
 
+.kco-switch input:focus-visible + .kco-switch-track {
+  box-shadow: var(--kco-focus-ring);
+}
+
 .popup-input,
 .popup-select {
   width: 100%;
@@ -249,6 +301,31 @@ html, body {
   background: var(--kco-accent-bg);
   border-color: rgba(56, 189, 248, 0.45);
   color: var(--kco-accent);
+}
+
+.popup-btn-danger {
+  background: var(--kco-danger-bg);
+  border-color: rgba(248, 113, 113, 0.42);
+  color: #FCA5A5;
+}
+
+.popup-btn-danger.is-confirming {
+  background: rgba(185, 28, 28, 0.82);
+  border-color: var(--kco-danger);
+  color: #FFFFFF;
+}
+
+.popup-btn:disabled,
+.popup-input:disabled,
+.popup-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.popup-feedback {
+  font-size: 11px;
+  color: var(--kco-warning);
+  line-height: 1.4;
 }
 
 .popup-range-wrap {
