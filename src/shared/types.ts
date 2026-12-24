@@ -68,6 +68,16 @@ export type ScrollMode = 'normal' | 'circular';
 export type TimerMode = 'always' | 'auto';
 export type Difficulty = 'kou' | 'otsu' | 'hei' | 'tei' | 'none';
 export type MapStatus = 'gimmick' | 'chip' | 'last' | 'farm' | 'none';
+export type GaugeType = 'combat' | 'transport' | 'none';
+
+export interface CloudKindColors {
+  akashi: string;
+  expedition: string;
+  repair: string;
+  build: string;
+  fatigue: string;
+  manual: string;
+}
 
 export interface OverlaySettings {
   // パネル表示・外観
@@ -84,6 +94,10 @@ export interface OverlaySettings {
   bgOpacity: number; // 0 - 1
   blur: number; // 0 - 20
   scale: number; // 0.5 - 1.5
+  accentColor: string; // #rrggbb
+  panelBgColor: string; // #rrggbb
+  textColor: string; // #rrggbb
+  cloudColors: CloudKindColors;
 
   // 情報カード
   cards: CardConfig[];
@@ -123,8 +137,10 @@ export interface PageState {
   isEvent: boolean;
   mapMajor: string;
   mapMinor: string;
+  mapSub: string;
   diff: Difficulty;
   status: MapStatus;
+  gaugeType: GaugeType;
   portSupplyOn: boolean;
 }
 

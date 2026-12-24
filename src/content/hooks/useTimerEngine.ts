@@ -15,6 +15,7 @@ export interface TimerEngineState {
   countdownText: string;
   endTimeText: string;
   statusLabel: string;
+  progress: number;
   cloudWarning: string;
   dismissCloudWarning: () => void;
   selectedCloudTimer: CloudTimerItem | null;
@@ -28,10 +29,12 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
   const [countdownText, setCountdownText] = useState<string>('00:00');
   const [endTimeText, setEndTimeText] = useState<string>('--:--');
   const [statusLabel, setStatusLabel] = useState<string>('待機中');
+  const [progress, setProgress] = useState<number>(0);
   const [cloudWarning, setCloudWarning] = useState('');
   const reservation = useRef<{ url: string; created?: Promise<boolean> } | null>(null);
   const [selectedCloudTimer, setSelectedCloudTimer] = useState<CloudTimerItem | null>(null);
 
+  const startAtRef = useRef<number | null>(null);
   const endAtRef = useRef<number | null>(null);
   const completeTextRef = useRef<string>('回復完了');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -48,24 +51,28 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
   }, []);
 
   const startWithEndTime = useCallback(
-    (endAt: number, label: string, completeText: string) => {
+    (endAt: number, label: string, completeText: string, startAt = Date.now()) => {
       clearTick();
+      startAtRef.current = startAt;
       endAtRef.current = endAt;
       completeTextRef.current = completeText;
       setRunState('running');
       setStatusLabel(label);
-      setEndTimeText(`終了時刻は ${formatClockHHMM(endAt)}`);
+      setEndTimeText(`${formatClockHHMM(endAt)} 終了`);
 
       const tick = () => {
         if (endAtRef.current === null) return;
-        const remainingSeconds = Math.ceil((endAtRef.current - Date.now()) / 1000);
+        const now = Date.now();
+        const remainingSeconds = Math.ceil((endAtRef.current - now) / 1000);
         if (remainingSeconds <= 0) {
           clearTick();
+          startAtRef.current = null;
           endAtRef.current = null;
           setRunState('complete');
           setCountdownText('00:00');
           setEndTimeText(completeTextRef.current);
           setStatusLabel('完了');
+          setProgress(0);
           setSelectedCloudTimer(null);
           if (
             settingsRef.current.timerNotify &&
@@ -76,6 +83,9 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
           }
           return;
         }
+        const totalMs = Math.max(1, endAtRef.current - (startAtRef.current ?? now));
+        const pct = Math.max(0, Math.min(100, ((endAtRef.current - now) / totalMs) * 100));
+        setProgress(pct);
         setCountdownText(formatCountdown(remainingSeconds));
       };
 
@@ -150,11 +160,13 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
 
   const stopTimer = useCallback(() => {
     clearTick();
+    startAtRef.current = null;
     endAtRef.current = null;
     setRunState('idle');
     setCountdownText('00:00');
     setEndTimeText('--:--');
     setStatusLabel('待機中');
+    setProgress(0);
 
     // 停止時の安全分岐: 手動タイマーのみクラウド削除、遠征・入渠等はローカル解除のみ
     const active = selectedCloudRef.current;
@@ -190,6 +202,7 @@ export function useTimerEngine(settings: OverlaySettings): TimerEngineState {
     countdownText,
     endTimeText,
     statusLabel,
+    progress,
     cloudWarning,
     dismissCloudWarning: () => setCloudWarning(''),
     selectedCloudTimer,

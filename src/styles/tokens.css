@@ -1,61 +1,45 @@
 :root, :host {
-  --kco-surface-0: #0E131A;
-  --kco-surface-1: #161E28;
-  --kco-surface-2: #1F2A38;
-  --kco-surface-3: #19222E;
-  --kco-surface-hover: #273445;
+  color-scheme: dark;
 
-  --kco-surface-0-rgb: 14, 19, 26;
-  --kco-surface-1-rgb: 22, 30, 40;
-  --kco-surface-2-rgb: 35, 49, 66;
-  --kco-border-rgb: 148, 163, 184;
-  --kco-accent-rgb: 56, 189, 248;
-  --kco-warning-rgb: 251, 191, 36;
-  --kco-success-rgb: 52, 211, 153;
-  --kco-danger-rgb: 248, 113, 113;
-  --kco-purple-rgb: 167, 139, 250;
-  --kco-orange-rgb: 251, 146, 60;
-  --kco-teal-rgb: 45, 212, 191;
-  --kco-pink-rgb: 244, 114, 182;
+  --kco-accent: #ffc494;
+  --kco-accent-hover: #ffdbbd;
+  --kco-accent-ink: #341f13;
+  --kco-selection: rgba(255, 196, 148, 0.33);
 
-  --kco-border-subtle: rgba(148, 163, 184, 0.16);
-  --kco-border-default: rgba(148, 163, 184, 0.24);
-  --kco-border-strong: rgba(56, 189, 248, 0.42);
-  --kco-border-popover: rgba(148, 163, 184, 0.34);
+  --kco-text-primary: #fffaf6;
+  --kco-text-secondary: #ffede2;
+  --kco-text-muted: #ddcfd4;
+  --kco-text-tab: #d5cbd0;
+  --kco-text-saved: #e7d9cc;
 
-  --kco-text-primary: #F1F5F9;
-  --kco-text-secondary: #94A3B8;
-  --kco-text-muted: #8B9BB0;
+  --kco-line: rgba(255, 255, 255, 0.133);
+  --kco-border: rgba(255, 255, 255, 0.2);
+  --kco-border-top: rgba(255, 255, 255, 0.32);
+  --kco-border-divider: rgba(255, 255, 255, 0.267);
 
-  --kco-focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.65);
+  --kco-control-bg: rgba(255, 255, 255, 0.063);
+  --kco-control-border: rgba(255, 255, 255, 0.094);
+  --kco-control-hover: rgba(255, 255, 255, 0.2);
+  --kco-input-bg: rgba(21, 15, 22, 0.35);
 
-  --kco-accent: #38BDF8;
-  --kco-accent-bg: rgba(56, 189, 248, 0.16);
-  --kco-warning: #FBBF24;
-  --kco-warning-bg: rgba(251, 191, 36, 0.16);
-  --kco-success: #34D399;
-  --kco-success-bg: rgba(52, 211, 153, 0.16);
-  --kco-danger: #F87171;
-  --kco-danger-bg: rgba(248, 113, 113, 0.18);
+  --kco-panel-bg-rgb: 26, 21, 26;
+  --kco-popup-bg: #211d23da;
+  --kco-popup-base: #211d23;
+  --kco-float-bg: #292329f5;
+  --kco-tray-bg: #241e25ed;
+  --kco-option-bg: #302930;
 
-  /* 難易度バッジ専用色 */
-  --kco-diff-kou: #FDE68A;
-  --kco-diff-kou-bg: rgba(124, 82, 12, calc(0.58 + var(--kco-panel-alpha) * 0.30));
-  --kco-diff-kou-border: rgba(251, 191, 36, 0.58);
-  --kco-diff-otsu: #F1F5F9;
-  --kco-diff-otsu-bg: rgba(64, 78, 96, calc(0.60 + var(--kco-panel-alpha) * 0.30));
-  --kco-diff-otsu-border: rgba(203, 213, 225, 0.55);
-  --kco-diff-hei: #FED7AA;
-  --kco-diff-hei-bg: rgba(132, 58, 16, calc(0.58 + var(--kco-panel-alpha) * 0.30));
-  --kco-diff-hei-border: rgba(251, 146, 60, 0.58);
-  --kco-diff-tei: #A7F3D0;
-  --kco-diff-tei-bg: rgba(14, 98, 70, calc(0.58 + var(--kco-panel-alpha) * 0.30));
-  --kco-diff-tei-border: rgba(52, 211, 153, 0.58);
+  --kco-danger: #fca5a5;
+  --kco-danger-border: rgba(248, 113, 113, 0.45);
+  --kco-danger-bg: rgba(248, 113, 113, 0.16);
+  --kco-success: #bbf7d0;
+  --kco-success-border: rgba(134, 239, 172, 0.38);
+  --kco-success-bg: rgba(134, 239, 172, 0.14);
 
-  --kco-panel-alpha: 0.9;
-  --kco-panel-blur: 12px;
+  --kco-panel-alpha: 0.64;
+  --kco-panel-blur: 16px;
   --kco-scale: 1;
 
-  --kco-font-sans: "Inter", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
-  --kco-font-mono: "JetBrains Mono", "Geist Mono", "Roboto Mono", "Consolas", monospace;
+  --kco-font-sans: "Segoe UI", "Yu Gothic UI", sans-serif;
+  --kco-font-digits: "Segoe UI", sans-serif;
 }

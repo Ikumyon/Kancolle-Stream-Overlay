@@ -1,4 +1,4 @@
-import type { Difficulty, MapStatus, PageState, WindowLayout } from './types.ts';
+import type { Difficulty, GaugeType, MapStatus, PageState, WindowLayout } from './types.ts';
 
 export const PAGE_STATE_KEY = 'kco_page_state_v2';
 export const WINDOW_LAYOUT_KEY = 'kco_window_layout_v2';
@@ -7,13 +7,16 @@ const DEFAULT_PAGE_STATE: PageState = {
   isEvent: false,
   mapMajor: '',
   mapMinor: '',
+  mapSub: '',
   diff: 'none',
   status: 'none',
+  gaugeType: 'none',
   portSupplyOn: false
 };
 
 const VALID_DIFFS: readonly Difficulty[] = ['kou', 'otsu', 'hei', 'tei', 'none'];
 const VALID_STATUSES: readonly MapStatus[] = ['gimmick', 'chip', 'last', 'farm', 'none'];
+const VALID_GAUGE_TYPES: readonly GaugeType[] = ['combat', 'transport', 'none'];
 
 export function loadPageState(): PageState {
   try {
@@ -24,8 +27,10 @@ export function loadPageState(): PageState {
       isEvent: data.isEvent === true,
       mapMajor: typeof data.mapMajor === 'string' ? data.mapMajor : '',
       mapMinor: typeof data.mapMinor === 'string' ? data.mapMinor : '',
+      mapSub: typeof data.mapSub === 'string' ? data.mapSub : '',
       diff: VALID_DIFFS.includes(data.diff as Difficulty) ? (data.diff as Difficulty) : 'none',
       status: VALID_STATUSES.includes(data.status as MapStatus) ? (data.status as MapStatus) : 'none',
+      gaugeType: VALID_GAUGE_TYPES.includes(data.gaugeType as GaugeType) ? (data.gaugeType as GaugeType) : 'none',
       portSupplyOn: data.portSupplyOn === true
     };
   } catch {

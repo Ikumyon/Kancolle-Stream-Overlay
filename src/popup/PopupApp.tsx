@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  IconBrand,
-  IconCheck,
-  IconCloud,
-  IconDisplay,
-  IconEdit,
+  CloudKindIcon,
+  IconControl,
+  IconGear,
   IconInfo,
   IconPlus,
   IconReset,
@@ -14,18 +12,28 @@ import {
 import { fetchActiveCloudTimers, joinCloudDevice } from '../shared/cloudApi.ts';
 import { normalizeListChars, normalizeListInput, parseListTitle, validateListSyntax } from '../shared/listParser.ts';
 import {
+  buildThemeCssVars,
   CARD_LABELS,
   createDefaultCards,
+  DEFAULT_CLOUD_COLORS,
   DEFAULT_SETTINGS,
   loadSettings,
   normalizePresets,
   subscribeSettings,
   updateSettings
 } from '../shared/settings.ts';
-import type { CardStack, DropSortMode, ListDisplayMode, ListPageData, OverlaySettings, ScrollMode } from '../shared/types.ts';
+import type {
+  CardStack,
+  CloudKindColors,
+  DropSortMode,
+  ListDisplayMode,
+  ListPageData,
+  OverlaySettings,
+  ScrollMode
+} from '../shared/types.ts';
 import { CARD_STACK_EFFECT_LABELS } from '../shared/types.ts';
 
-type TabId = 'display' | 'cards' | 'timer' | 'cloud';
+type TabId = 'display' | 'colors' | 'cards' | 'timer' | 'cloud';
 
 interface NormalizedInputProps {
   value: string;
@@ -109,53 +117,25 @@ interface AppearanceRangeProps {
 }
 
 function AppearanceRange({ label, unit, value, min, max, step, decimals = 0, onCommit }: AppearanceRangeProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const displayedValue = value.toFixed(decimals);
-
-  const commitNumber = (inputValue: number) => {
-    setDraft(null);
-    if (draft === null || !Number.isFinite(inputValue)) return;
-
-    const bounded = Math.min(max, Math.max(min, inputValue));
-    const steps = Math.round((bounded - min) / step);
-    const next = Number((min + steps * step).toFixed(decimals));
-    if (next !== value) onCommit(next);
-  };
+  const displayedValue = Math.round(value * 10 ** decimals) / 10 ** decimals;
 
   return (
-    <div className="popup-row">
-      <span className="popup-row-label">{label}</span>
-      <div className="popup-range-wrap">
-        <input
-          type="range"
-          className="popup-range"
-          aria-label={label}
-          min={min}
-          max={max}
-          step={step}
-          value={displayedValue}
-          onChange={(e) => {
-            setDraft(null);
-            onCommit(e.currentTarget.valueAsNumber);
-          }}
-        />
-        <div className="popup-range-number mono">
-          <input
-            type="number"
-            className="popup-input popup-range-input mono"
-            aria-label={`${label}（${unit}）`}
-            min={min}
-            max={max}
-            step={step}
-            value={draft ?? displayedValue}
-            onChange={(e) => setDraft(e.currentTarget.value)}
-            onBlur={(e) => commitNumber(e.currentTarget.valueAsNumber)}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          />
-          <span aria-hidden="true">{unit}</span>
-        </div>
-      </div>
-    </div>
+    <label className="popup-row">
+      <span className="popup-grow">{label}</span>
+      <input
+        type="range"
+        className="popup-range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={displayedValue}
+        onChange={(e) => onCommit(e.currentTarget.valueAsNumber)}
+      />
+      <output className="popup-output mono">
+        {displayedValue.toFixed(decimals)}{unit}
+      </output>
+    </label>
   );
 }
 
@@ -177,7 +157,16 @@ function sendToActiveTab(message: { type: string }, onResult?: (ok: boolean) => 
   });
 }
 
-const TAB_IDS: readonly TabId[] = ['display', 'cards', 'timer', 'cloud'];
+const TAB_IDS: readonly TabId[] = ['display', 'colors', 'cards', 'timer', 'cloud'];
+
+const CLOUD_COLOR_ITEMS: ReadonlyArray<{ key: keyof CloudKindColors; label: string }> = [
+  { key: 'akashi', label: '泊地' },
+  { key: 'expedition', label: '遠征' },
+  { key: 'repair', label: '入渠' },
+  { key: 'build', label: '建造' },
+  { key: 'fatigue', label: '疲労' },
+  { key: 'manual', label: '指定' }
+];
 
 export function PopupApp() {
   const [activeTab, setActiveTab] = useState<TabId>('display');
@@ -315,31 +304,36 @@ export function PopupApp() {
     });
   }, []);
 
+  const isDefaultColors =
+    settings.accentColor === DEFAULT_SETTINGS.accentColor &&
+    settings.panelBgColor === DEFAULT_SETTINGS.panelBgColor &&
+    settings.textColor === DEFAULT_SETTINGS.textColor &&
+    CLOUD_COLOR_ITEMS.every(({ key }) => settings.cloudColors[key] === DEFAULT_CLOUD_COLORS[key]);
+
   return (
-    <div className="popup-frame">
+    <div className="popup-frame" style={buildThemeCssVars(settings) as CSSProperties}>
       <header className="popup-header">
-        <h1 className="popup-header-title">
-          <IconBrand size={18} />
-          <span>Kancolle Overlay</span>
-        </h1>
+        <IconGear size={17} />
+        <h1 className="popup-header-title">設定</h1>
+        <div className="popup-grow" />
         <span
           role="status"
-          className={`popup-autosave-pill${saveState === 'saving' ? ' is-saving' : saveState === 'err' ? ' is-err' : ''}`}
+          className={`popup-saved${saveState === 'saving' ? ' is-saving' : saveState === 'err' ? ' is-err' : ''}`}
         >
-          <IconCheck size={11} />
-          <span>{saveLabel}</span>
+          {saveLabel}
         </span>
       </header>
 
       <nav className="popup-tabs" role="tablist" aria-label="設定カテゴリ">
         {(
           [
-            ['display', '表示', <IconDisplay key="d" size={13} />],
-            ['cards', '情報カード', <IconInfo key="c" size={13} />],
-            ['timer', 'タイマー', <IconTimer key="t" size={13} />],
-            ['cloud', 'クラウド', <IconCloud key="cl" size={13} />]
+            ['display', '表示'],
+            ['colors', '配色'],
+            ['cards', '情報'],
+            ['timer', 'タイマー'],
+            ['cloud', 'クラウド']
           ] as const
-        ).map(([id, label, icon], idx) => (
+        ).map(([id, label], idx) => (
           <button
             key={id}
             id={`tab-${id}`}
@@ -360,164 +354,202 @@ export function PopupApp() {
               }
             }}
           >
-            {icon}
-            <span>{label}</span>
+            {label}
           </button>
         ))}
       </nav>
 
-      <main className="popup-body" role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
+      <main className={`popup-body${activeTab === 'display' ? ' is-display' : ''}`} role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
         {activeTab === 'display' ? (
           <>
+            <h2 className="popup-section-title">パネル</h2>
+            <div className="popup-columns">
+              <span />
+              <small>表示</small>
+              <small>枠・背景</small>
+
+              <span><IconControl size={17} />コントロール</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="コントロール表示"
+                checked={settings.controlVisible}
+                onChange={(e) => commitPatch({ controlVisible: e.target.checked })}
+              />
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="コントロール枠・背景"
+                checked={settings.controlFrame}
+                onChange={(e) => commitPatch({ controlFrame: e.target.checked })}
+              />
+
+              <span><IconInfo size={17} />情報</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="情報表示"
+                checked={settings.infoVisible}
+                onChange={(e) => commitPatch({ infoVisible: e.target.checked })}
+              />
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="情報枠・背景"
+                checked={settings.infoFrame}
+                onChange={(e) => commitPatch({ infoFrame: e.target.checked })}
+              />
+
+              <span><IconTimer size={17} />タイマー</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="タイマー表示"
+                checked={settings.timerVisible}
+                onChange={(e) => commitPatch({ timerVisible: e.target.checked })}
+              />
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="タイマー枠・背景"
+                checked={settings.timerFrame}
+                onChange={(e) => commitPatch({ timerFrame: e.target.checked })}
+              />
+            </div>
+
+            <h2 className="popup-section-title">外観</h2>
+            <AppearanceRange
+              label="背景不透明度"
+              unit="%"
+              value={settings.bgOpacity * 100}
+              min={0}
+              max={100}
+              step={1}
+              onCommit={(value) => commitPatch({ bgOpacity: value / 100 })}
+            />
+            <AppearanceRange
+              label="ぼかし強度"
+              unit="px"
+              value={settings.blur}
+              min={0}
+              max={20}
+              step={1}
+              onCommit={(value) => commitPatch({ blur: value })}
+            />
+            <AppearanceRange
+              label="表示倍率"
+              unit="%"
+              value={settings.scale * 100}
+              min={10}
+              max={300}
+              step={5}
+              onCommit={(value) => commitPatch({ scale: value / 100 })}
+            />
+
+            <h2 className="popup-section-title">操作補助</h2>
+            <label className="popup-row">
+              <span>タイマーのクリック透過</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.timerClickThrough}
+                onChange={(e) => commitPatch({ timerClickThrough: e.target.checked })}
+              />
+            </label>
+            <label className="popup-row">
+              <span>画面内テンキー</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.numpadEnabled}
+                onChange={(e) => commitPatch({ numpadEnabled: e.target.checked })}
+              />
+            </label>
+            <button
+              type="button"
+              className="popup-btn popup-wide"
+              onClick={() => triggerTabAction('RESET_POSITION')}
+            >
+              <IconReset size={17} />
+              <span>全パネルの位置を戻す</span>
+            </button>
+            {tabFeedback ? (
+              <div role="status" className="popup-feedback">{tabFeedback}</div>
+            ) : null}
+          </>
+        ) : null}
+
+        {activeTab === 'colors' ? (
+          <>
             <section className="popup-section">
-              <h2 className="popup-section-title">パネル表示</h2>
-              <label className="popup-row">
-                <span className="popup-row-label">タイマーパネル表示</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.timerVisible}
-                    onChange={(e) => commitPatch({ timerVisible: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-              <label className="popup-row">
-                <span className="popup-row-label">情報パネル表示</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.infoVisible}
-                    onChange={(e) => commitPatch({ infoVisible: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-              <label className="popup-row">
-                <span className="popup-row-label">コントロールパネル表示</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.controlVisible}
-                    onChange={(e) => commitPatch({ controlVisible: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
+              <h2 className="popup-section-title">基本カラー</h2>
+              <div className="popup-color-grid">
+                {(
+                  [
+                    ['accentColor', 'アクセント', settings.accentColor],
+                    ['panelBgColor', 'パネル背景', settings.panelBgColor],
+                    ['textColor', '文字色', settings.textColor]
+                  ] as const
+                ).map(([key, label, val]) => (
+                  <label key={key} className="popup-color-item">
+                    <span>{label}</span>
+                    <input
+                      type="color"
+                      aria-label={label}
+                      value={val}
+                      onChange={(e) => commitPatch({ [key]: e.target.value })}
+                    />
+                    <code className="mono">{val}</code>
+                  </label>
+                ))}
+              </div>
             </section>
 
             <section className="popup-section">
-              <h2 className="popup-section-title">枠・背景</h2>
-              <label className="popup-row">
-                <span className="popup-row-label">タイマー枠・背景</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.timerFrame}
-                    onChange={(e) => commitPatch({ timerFrame: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-              <label className="popup-row">
-                <span className="popup-row-label">情報パネル枠・背景</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.infoFrame}
-                    onChange={(e) => commitPatch({ infoFrame: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-              <label className="popup-row">
-                <span className="popup-row-label">コントロールパネル枠・背景</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.controlFrame}
-                    onChange={(e) => commitPatch({ controlFrame: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-            </section>
-
-            <section className="popup-section">
-              <h2 className="popup-section-title">操作補助</h2>
-              <label className="popup-row">
-                <span className="popup-row-label">タイマーのクリック透過</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.timerClickThrough}
-                    onChange={(e) => commitPatch({ timerClickThrough: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-              <label className="popup-row">
-                <span className="popup-row-label">画面内テンキー有効</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.numpadEnabled}
-                    onChange={(e) => commitPatch({ numpadEnabled: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
-              </label>
-            </section>
-
-            <section className="popup-section">
-              <h2 className="popup-section-title">外観・位置</h2>
-              <AppearanceRange
-                label="背景不透明度"
-                unit="%"
-                value={settings.bgOpacity * 100}
-                min={0}
-                max={100}
-                step={1}
-                onCommit={(value) => commitPatch({ bgOpacity: value / 100 })}
-              />
-              <AppearanceRange
-                label="ぼかし強度 (Blur)"
-                unit="px"
-                value={settings.blur}
-                min={0}
-                max={20}
-                step={1}
-                onCommit={(value) => commitPatch({ blur: value })}
-              />
-              <AppearanceRange
-                label="表示倍率 (Scale)"
-                unit="x"
-                value={settings.scale}
-                min={0.1}
-                max={3}
-                step={0.05}
-                decimals={2}
-                onCommit={(value) => commitPatch({ scale: value })}
-              />
+              <h2 className="popup-section-title">クラウドタイマー種別</h2>
+              <div className="popup-cloud-color-grid">
+                {CLOUD_COLOR_ITEMS.map(({ key, label }) => {
+                  const val = settings.cloudColors[key];
+                  return (
+                    <label
+                      key={key}
+                      className="popup-cloud-color-item"
+                      style={{ '--kco-cloud-color': val } as CSSProperties}
+                    >
+                      <span className="popup-cloud-badge-preview" aria-hidden="true">
+                        <CloudKindIcon kind={key} size={14} />
+                      </span>
+                      <span className="popup-grow">{label}</span>
+                      <input
+                        type="color"
+                        aria-label={`${label}の色`}
+                        value={val}
+                        onChange={(e) =>
+                          commitPatch({
+                            cloudColors: { ...settings.cloudColors, [key]: e.target.value }
+                          })
+                        }
+                      />
+                    </label>
+                  );
+                })}
+              </div>
               <button
                 type="button"
-                className="popup-btn popup-btn-accent"
-                onClick={() => triggerTabAction('RESET_POSITION')}
+                className="popup-btn popup-color-reset"
+                disabled={isDefaultColors}
+                onClick={() =>
+                  commitPatch({
+                    accentColor: DEFAULT_SETTINGS.accentColor,
+                    panelBgColor: DEFAULT_SETTINGS.panelBgColor,
+                    textColor: DEFAULT_SETTINGS.textColor,
+                    cloudColors: { ...DEFAULT_CLOUD_COLORS }
+                  })
+                }
               >
-                <IconReset size={14} />
-                <span>全パネルを中央位置へリセット</span>
+                <IconReset size={15} />
+                <span>色を初期値に戻す</span>
               </button>
-              {tabFeedback ? (
-                <div role="status" className="popup-feedback">{tabFeedback}</div>
-              ) : null}
             </section>
           </>
         ) : null}
@@ -531,15 +563,12 @@ export function PopupApp() {
               </p>
               <label className="popup-row">
                 <span className="popup-row-label">幅調整時のスナップ吸着</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.snapEnabled}
-                    onChange={(e) => commitPatch({ snapEnabled: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.snapEnabled}
+                  onChange={(e) => commitPatch({ snapEnabled: e.target.checked })}
+                />
               </label>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <button
@@ -548,7 +577,6 @@ export function PopupApp() {
                   style={{ flex: 1 }}
                   onClick={() => triggerTabAction('TOGGLE_INFO_EDIT')}
                 >
-                  <IconEdit size={13} />
                   <span>パネル上の編集を切替</span>
                 </button>
                 <button
@@ -833,29 +861,23 @@ export function PopupApp() {
               <h2 className="popup-section-title">リーダー連携・海域自動作成・ドロップ</h2>
               <label className="popup-row">
                 <span className="popup-row-label">リーダー自動連携</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.readerSyncEnabled}
-                    onChange={(e) => commitPatch({ readerSyncEnabled: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.readerSyncEnabled}
+                  onChange={(e) => commitPatch({ readerSyncEnabled: e.target.checked })}
+                />
               </label>
               <div className={settings.readerSyncEnabled ? 'popup-row-col' : 'popup-subsection-muted'}>
                 <label className="popup-row">
                   <span className="popup-row-label">未登録の海域を自動でリスト作成する</span>
-                  <span className="kco-switch">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      disabled={!settings.readerSyncEnabled}
-                      checked={settings.autoCreateMapList}
-                      onChange={(e) => commitPatch({ autoCreateMapList: e.target.checked })}
-                    />
-                    <span className="kco-switch-track" />
-                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    disabled={!settings.readerSyncEnabled}
+                    checked={settings.autoCreateMapList}
+                    onChange={(e) => commitPatch({ autoCreateMapList: e.target.checked })}
+                  />
                 </label>
                 <div className="popup-row-col">
                   <span className="popup-row-label">新規海域ページの初期テンプレート</span>
@@ -939,15 +961,12 @@ export function PopupApp() {
               <h2 className="popup-section-title">BGM・スクロール速度</h2>
               <label className="popup-row">
                 <span className="popup-row-label">BGM 連携 (ローカル SSE 5001)</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.bgmEnabled}
-                    onChange={(e) => commitPatch({ bgmEnabled: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.bgmEnabled}
+                  onChange={(e) => commitPatch({ bgmEnabled: e.target.checked })}
+                />
               </label>
               <div className={settings.bgmEnabled ? 'popup-row-col' : 'popup-subsection-muted'}>
                 <label className="popup-row">
@@ -994,29 +1013,23 @@ export function PopupApp() {
               <h2 className="popup-section-title">表示モード・通知</h2>
               <label className="popup-row">
                 <span className="popup-row-label">動作中のみタイマー表示</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.timerMode === 'auto'}
-                    onChange={(e) =>
-                      commitPatch({ timerMode: e.target.checked ? 'auto' : 'always' })
-                    }
-                  />
-                  <span className="kco-switch-track" />
-                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.timerMode === 'auto'}
+                  onChange={(e) =>
+                    commitPatch({ timerMode: e.target.checked ? 'auto' : 'always' })
+                  }
+                />
               </label>
               <label className="popup-row">
                 <span className="popup-row-label">完了時デスクトップ通知</span>
-                <span className="kco-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.timerNotify}
-                    onChange={(e) => commitPatch({ timerNotify: e.target.checked })}
-                  />
-                  <span className="kco-switch-track" />
-                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.timerNotify}
+                  onChange={(e) => commitPatch({ timerNotify: e.target.checked })}
+                />
               </label>
             </section>
 
@@ -1076,15 +1089,12 @@ export function PopupApp() {
             <h2 className="popup-section-title">Cloudflare (kancolle-notify) 連携</h2>
             <label className="popup-row">
               <span className="popup-row-label">クラウド連携を有効にする</span>
-              <span className="kco-switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={settings.cloudNotifyEnabled}
-                  onChange={(e) => commitPatch({ cloudNotifyEnabled: e.target.checked })}
-                />
-                <span className="kco-switch-track" />
-              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.cloudNotifyEnabled}
+                onChange={(e) => commitPatch({ cloudNotifyEnabled: e.target.checked })}
+              />
             </label>
             {registered && !registration ? (
               <>

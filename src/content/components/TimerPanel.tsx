@@ -1,14 +1,12 @@
 import {
   memo,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useRef,
-  useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent
 } from 'react';
-import { IconTimer } from '../../shared/Icons.tsx';
+import { CloudKindIcon, IconTimer } from '../../shared/Icons.tsx';
+import { getCloudTimerParts } from '../../shared/timerLogic.ts';
 import type { TimerEngineState } from '../hooks/useTimerEngine.ts';
 import { usePointerDrag } from '../hooks/usePointerDrag.ts';
 
@@ -28,6 +26,9 @@ interface TimerPanelProps {
   onResizeEnd: (width: number, height: number) => void;
 }
 
+const BASE_WIDTH = 232;
+const BASE_HEIGHT = 94;
+
 export const TimerPanel = memo(function TimerPanel({
   visible,
   frame,
@@ -44,9 +45,6 @@ export const TimerPanel = memo(function TimerPanel({
   onResizeEnd
 }: TimerPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const stackRef = useRef<HTMLDivElement>(null);
-  const [fontSizePx, setFontSizePx] = useState<number>(42);
 
   const resizeActiveIdRef = useRef<number | null>(null);
   const resizeStartRef = useRef({ x: 0, y: 0, w: width, h: height });
@@ -61,48 +59,6 @@ export const TimerPanel = memo(function TimerPanel({
     onMove: onPositionMove,
     onEnd: onPositionEnd
   });
-
-  const fitContent = useCallback(() => {
-    const body = bodyRef.current;
-    const stack = stackRef.current;
-    const panel = panelRef.current;
-    if (!body || !stack || !panel || body.clientWidth <= 0 || body.clientHeight <= 0) return;
-
-    const bodyRect = body.getBoundingClientRect();
-    const cs = getComputedStyle(body);
-    const scaleX = body.offsetWidth > 0 ? bodyRect.width / body.offsetWidth : 1;
-    const scaleY = body.offsetHeight > 0 ? bodyRect.height / body.offsetHeight : 1;
-    const hPad = (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) * scaleX;
-    const vPad = (parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) * scaleY;
-    const availW = Math.max(8, bodyRect.width - hPad);
-    const availH = Math.max(8, bodyRect.height - vPad);
-
-    const refSize = 100;
-    panel.style.setProperty('--kco-timer-font-size', `${refSize}px`);
-    const stackRect = stack.getBoundingClientRect();
-    if (stackRect.width <= 0 || stackRect.height <= 0) return;
-
-    const fitted = refSize * Math.min(availW / stackRect.width, availH / stackRect.height);
-    const safe = Math.min(1000, Math.max(10, Math.floor(fitted * 10) / 10));
-    panel.style.setProperty('--kco-timer-font-size', `${safe}px`);
-    setFontSizePx(safe);
-  }, []);
-
-  const countdownLen = timer.countdownText.length;
-  const endTimeLen = timer.endTimeText.length;
-
-  useLayoutEffect(() => {
-    if (!visible) return;
-    fitContent();
-  }, [visible, width, height, countdownLen, endTimeLen, fitContent]);
-
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (!body || !visible) return;
-    const observer = new ResizeObserver(() => fitContent());
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [visible, fitContent]);
 
   const onResizePointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -131,8 +87,8 @@ export const TimerPanel = memo(function TimerPanel({
       const dy = (e.clientY - y) / scale;
       const diagSq = w * w + h * h;
       const projected = 1 + (dx * w + dy * h) / diagSq;
-      const minScale = Math.max(140 / w, 74 / h);
-      const nextScale = Math.max(minScale, Math.min(4, projected));
+      const minScale = Math.max(150 / w, 61 / h);
+      const nextScale = Math.max(minScale, Math.min(3.5, projected));
       const nextW = Math.round(w * nextScale);
       const nextH = Math.round(h * nextScale);
       latestSizeRef.current = { w: nextW, h: nextH };
@@ -156,12 +112,15 @@ export const TimerPanel = memo(function TimerPanel({
 
   if (!visible) return null;
 
+  const contentScale = Math.min(width / BASE_WIDTH, height / BASE_HEIGHT);
+  const kindKey = timer.selectedCloudTimer
+    ? getCloudTimerParts(timer.selectedCloudTimer).kindKey
+    : undefined;
   const panelStyle = {
     left: `${left}px`,
     top: `${top}px`,
     width: `${width}px`,
-    height: `${height}px`,
-    '--kco-timer-font-size': `${fontSizePx}px`
+    height: `${height}px`
   } as CSSProperties;
 
   const classes = [
@@ -179,24 +138,44 @@ export const TimerPanel = memo(function TimerPanel({
       id="kco-panel-timer"
       className={classes}
       data-state={timer.runState}
+      data-kind={kindKey}
       style={panelStyle}
+      {...dragHandlers}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
     >
-      <div className="kco-drag-bar" {...dragHandlers}>
-        <span className="kco-grip-dots" aria-hidden="true" />
-        <span className="kco-drag-icon">
-          <IconTimer size={11} />
-        </span>
-        <span className="kco-drag-title">TIMER</span>
-        <span className="kco-timer-status-pill" aria-live="polite">{timer.statusLabel}</span>
-      </div>
-      <div className="kco-timer-body" ref={bodyRef}>
-        <div className="kco-timer-stack" ref={stackRef}>
+      <div
+        className="kco-timer-scale-wrap"
+        style={{
+          width: `${BASE_WIDTH}px`,
+          height: `${BASE_HEIGHT}px`,
+          transform: `scale(${contentScale})`
+        }}
+      >
+        <div className="kco-grip" aria-hidden="true" />
+        <div className="kco-timer-main">
+          <div className="kco-timer-head">
+            <div className="kco-timer-status-wrap">
+              {kindKey ? (
+                <CloudKindIcon kind={kindKey} size={13} className="kco-timer-icon" />
+              ) : (
+                <IconTimer size={14} className="kco-timer-icon" />
+              )}
+              <span className="kco-timer-status" aria-live="polite">
+                {timer.statusLabel}
+              </span>
+            </div>
+            <div className="kco-timer-end">{timer.endTimeText}</div>
+          </div>
           <div className="kco-timer-digits">{timer.countdownText}</div>
-          <div className="kco-timer-end">{timer.endTimeText}</div>
+          <div className="kco-timer-track" aria-hidden="true">
+            <div
+              className="kco-timer-progress"
+              style={{ width: `${Math.max(0, Math.min(100, timer.progress))}%` }}
+            />
+          </div>
         </div>
       </div>
       <div

@@ -4,6 +4,7 @@ import { applyListTagTap } from '../shared/listParser.ts';
 import { applyReaderEventToSettings } from '../shared/readerEvents.ts';
 import type { CardLayoutUpdate } from '../shared/cardLayout.ts';
 import {
+  buildThemeCssVars,
   DEFAULT_SETTINGS,
   loadSettings,
   subscribeSettings,
@@ -34,9 +35,9 @@ const PANEL_BASE_SCALE = 2.0;
 
 function getDefaultLayout(): Required<WindowLayout> {
   return {
-    timer: { left: 20, top: 20, width: 240, height: 116 },
-    info: { left: 20, top: 152, width: 640 },
-    control: { left: 20, top: Math.max(20, window.innerHeight - 132) }
+    timer: { left: 20, top: 20, width: 232, height: 94 },
+    info: { left: 20, top: 130, width: 640 },
+    control: { left: 20, top: Math.max(20, window.innerHeight - 110) }
   };
 }
 
@@ -88,19 +89,19 @@ export function OverlayApp() {
         clearWindowLayout();
         const reset: Required<WindowLayout> = {
           timer: {
-            left: Math.max(0, Math.round((window.innerWidth - 240 * panelScale) / 2)),
-            top: Math.max(0, Math.round((window.innerHeight - 116 * panelScale) / 2) - 90),
-            width: 240,
-            height: 116
+            left: Math.max(0, Math.round((window.innerWidth - 232 * panelScale) / 2)),
+            top: Math.max(0, Math.round((window.innerHeight - 94 * panelScale) / 2) - 90),
+            width: 232,
+            height: 94
           },
           info: {
             left: Math.max(0, Math.round((window.innerWidth - 640 * panelScale) / 2)),
-            top: Math.max(0, Math.round((window.innerHeight - 136 * panelScale) / 2)),
+            top: Math.max(0, Math.round((window.innerHeight - 128 * panelScale) / 2)),
             width: 640
           },
           control: {
-            left: Math.max(0, Math.round((window.innerWidth - 500 * panelScale) / 2)),
-            top: Math.max(0, Math.round((window.innerHeight - 108 * panelScale) / 2) + 120)
+            left: Math.max(0, Math.round((window.innerWidth - 520 * panelScale) / 2)),
+            top: Math.max(0, Math.round((window.innerHeight - 96 * panelScale) / 2) + 120)
           }
         };
         setLayout(reset);
@@ -258,7 +259,8 @@ export function OverlayApp() {
   const rootStyle = {
     '--kco-panel-alpha': String(settings.bgOpacity),
     '--kco-panel-blur': `${settings.blur}px`,
-    '--kco-scale': String(panelScale)
+    '--kco-scale': String(panelScale),
+    ...buildThemeCssVars(settings)
   } as CSSProperties;
 
   const handleTimerMove = useCallback((l: number, t: number) => updatePanelPos('timer', l, t, false), [updatePanelPos]);
@@ -288,9 +290,9 @@ export function OverlayApp() {
         frame={settings.timerFrame}
         clickThrough={settings.timerClickThrough}
         scale={panelScale}
-        {...getDisplayPosition('timer', layout.timer.width ?? 240, layout.timer.height ?? 116)}
-        width={layout.timer.width ?? 240}
-        height={layout.timer.height ?? 116}
+        {...getDisplayPosition('timer', layout.timer.width ?? 232, layout.timer.height ?? 94)}
+        width={layout.timer.width ?? 232}
+        height={layout.timer.height ?? 94}
         timer={timer}
         onPositionMove={handleTimerMove}
         onPositionEnd={handleTimerEnd}
@@ -323,7 +325,7 @@ export function OverlayApp() {
         visible={settings.controlVisible}
         frame={settings.controlFrame}
         scale={panelScale}
-        {...getDisplayPosition('control', 500, 108)}
+        {...getDisplayPosition('control', 520, 96)}
         settings={settings}
         pageState={pageState}
         timer={timer}

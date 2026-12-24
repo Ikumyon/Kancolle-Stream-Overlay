@@ -11,11 +11,7 @@ import {
 } from 'react';
 import {
   IconCheck,
-  IconClose,
-  IconEdit,
   IconGrip,
-  IconInfo,
-  IconMagnet,
   IconMusic
 } from '../../shared/Icons.tsx';
 import { parseListItems } from '../../shared/listParser.ts';
@@ -69,6 +65,11 @@ const STATUS_TEXT: Record<string, string> = {
   chip: '削り',
   last: 'ラスダン',
   farm: '掘り'
+};
+
+const GAUGE_TEXT: Record<string, string> = {
+  combat: '戦力',
+  transport: '輸送'
 };
 
 function CardRotation({ entries, intervalSeconds, effect, running, forcedKey, onCurrentChange, renderCard }: {
@@ -709,8 +710,14 @@ export const InfoPanel = memo(function InfoPanel({
     ? `${pageState.isEvent ? 'E' : ''}${pageState.mapMajor}${pageState.mapMinor ? `-${pageState.mapMinor}` : ''}`
     : '';
   const diffLabel = DIFF_TEXT[pageState.diff] || '';
+  const gaugeTypeText = GAUGE_TEXT[pageState.gaugeType] || '';
+  const gaugeLabel = gaugeTypeText
+    ? `${gaugeTypeText}${pageState.mapSub}`
+    : pageState.mapSub
+      ? `ゲージ${pageState.mapSub}`
+      : '';
   const statusLabel = STATUS_TEXT[pageState.status] || '';
-  const mapVisible = Boolean(mapLabel || diffLabel || statusLabel);
+  const mapVisible = Boolean(mapLabel || diffLabel || gaugeLabel || statusLabel);
   const isVisibleCard = (id: CardId) => isEditing || id !== 'map' || mapVisible;
   const stacksByAnchor = new Map(settings.cardStacks.map((stack) => [stack.members[0], stack]));
   const stackedMembers = new Set(settings.cardStacks.flatMap((stack) => stack.members.slice(1)));
@@ -731,55 +738,46 @@ export const InfoPanel = memo(function InfoPanel({
 
   const renderCardBody = (id: CardId, listPageKey = displayedList?.id ?? '') => {
     switch (id) {
-      case 'map':
+      case 'map': {
+        const parts = [mapLabel, diffLabel, gaugeLabel, statusLabel].filter(Boolean);
         return (
           <>
-            {mapLabel ? <span className="kco-badge kco-badge-map">{mapLabel}</span> : null}
-            {diffLabel ? (
-              <span className="kco-badge kco-badge-diff" data-diff={pageState.diff}>
-                {diffLabel}
-              </span>
-            ) : null}
-            {statusLabel ? (
-              <span className="kco-badge kco-badge-status" data-status={pageState.status}>
-                {statusLabel}
-              </span>
-            ) : null}
+            <b className="kco-cell-label">海域</b>
+            <span className="kco-cell-content">{parts.length > 0 ? parts.join('　') : '—'}</span>
           </>
         );
+      }
       case 'senka':
         return (
-          <div className="kco-item-chip kco-chip-senka">
-            <span className="kco-card-label">戦果</span>
-            <span className="kco-senka-val">{senkaText}</span>
-          </div>
+          <>
+            <b className="kco-cell-label">戦果</b>
+            <span className="kco-cell-content">{senkaText}</span>
+          </>
         );
       case 'bgm':
         return (
-          <div className="kco-item-chip kco-chip-bgm">
-            <span className="kco-card-label" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <>
+            <b className="kco-cell-label">
               {!settings.bgmHeader || settings.bgmHeader === '♪' ? (
-                <IconMusic size={12} />
+                <IconMusic size={15} />
               ) : (
                 settings.bgmHeader
               )}
-            </span>
+            </b>
             <MarqueeText
               text={bgmText}
               mode={settings.bgmScrollMode}
               scrollSpeed={settings.scrollSpeed}
             />
-          </div>
+          </>
         );
       case 'text':
         return (
-          <div className="kco-item-chip kco-chip-memo">
-            <MarqueeText
-              text={settings.freeText}
-              mode={settings.freeTextScrollMode}
-              scrollSpeed={settings.scrollSpeed}
-            />
-          </div>
+          <MarqueeText
+            text={settings.freeText}
+            mode={settings.freeTextScrollMode}
+            scrollSpeed={settings.scrollSpeed}
+          />
         );
       case 'list': {
         const targetPage = settings.lists.find(item => item.id === listPageKey) ?? displayedList;
@@ -787,77 +785,75 @@ export const InfoPanel = memo(function InfoPanel({
         const listTitle = targetPage?.title ?? '';
         const parsedList = parseListItems(list);
         return (
-          <div
-            className="kco-list-scroller"
-            onWheel={onListWheel}
-            onPointerDown={onListPointerDown}
-            onPointerMove={onListPointerMove}
-            onPointerUp={onListPointerEnd}
-            onPointerCancel={onListPointerEnd}
-          >
-            {listTitle ? (
-              <span className="kco-list-title">{listTitle}:</span>
-            ) : null}
-            {parsedList.map((item, idx) => {
-              const deleteKey = `${listPageKey}:${idx}`;
-              const isConfirming = !item.isCounter && confirmDeleteKey === deleteKey;
-              const cls = item.isCounter
-                ? item.sign === '+'
-                  ? 'kco-tag is-up'
-                  : 'kco-tag is-down'
-                : `kco-tag is-delete${isConfirming ? ' is-confirming' : ''}`;
-              return (
-                <button
-                  key={`${item.raw}-${idx}`}
-                  type="button"
-                  className={cls}
-                  title={
-                    item.isCounter
-                      ? item.sign === '+'
-                        ? 'タップでカウントアップ'
-                        : item.sign === '-'
-                          ? 'タップでカウントダウン'
-                          : '数値表示'
-                      : isConfirming
-                        ? 'もう一度タップして削除'
-                        : 'タップで削除確認'
-                  }
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    if (listSwipeRef.current.suppressClick) {
-                      ev.preventDefault();
-                      return;
-                    }
-                    if (!item.isCounter) {
-                      if (!isConfirming) {
-                        setConfirmDeleteKey(deleteKey);
-                        return;
+          <>
+            <b className="kco-cell-label">{listTitle || 'リスト'}</b>
+            <div
+              className="kco-cell-content kco-list-scroller"
+              onWheel={onListWheel}
+              onPointerDown={onListPointerDown}
+              onPointerMove={onListPointerMove}
+              onPointerUp={onListPointerEnd}
+              onPointerCancel={onListPointerEnd}
+            >
+              {parsedList.length === 0 ? (
+                <span className="kco-cell-muted">項目なし</span>
+              ) : (
+                parsedList.map((item, idx) => {
+                  const deleteKey = `${listPageKey}:${idx}`;
+                  const isConfirming = !item.isCounter && confirmDeleteKey === deleteKey;
+                  const cls = item.isCounter
+                    ? item.sign === '+'
+                      ? 'kco-list-tag is-up'
+                      : 'kco-list-tag is-down'
+                    : `kco-list-tag is-delete${isConfirming ? ' is-confirming' : ''}`;
+                  return (
+                    <button
+                      key={`${item.raw}-${idx}`}
+                      type="button"
+                      className={cls}
+                      title={
+                        item.isCounter
+                          ? item.sign === '+'
+                            ? 'タップでカウントアップ'
+                            : item.sign === '-'
+                              ? 'タップでカウントダウン'
+                              : '数値表示'
+                          : isConfirming
+                            ? 'もう一度タップして削除'
+                            : 'タップで削除確認'
                       }
-                      setConfirmDeleteKey(null);
-                    }
-                    onUpdateList(listPageKey, idx);
-                  }}
-                >
-                  {item.isCounter ? (
-                    <>
-                      <span>{item.name}</span>
-                      <span className="kco-tag-badge">
-                        {item.value}
-                        {item.limit !== null ? `/${item.limit}` : ''}
-                      </span>
-                    </>
-                  ) : (
-                    <span>{isConfirming ? `削除? ${item.displayText}` : item.displayText}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        if (listSwipeRef.current.suppressClick) {
+                          ev.preventDefault();
+                          return;
+                        }
+                        if (!item.isCounter) {
+                          if (!isConfirming) {
+                            setConfirmDeleteKey(deleteKey);
+                            return;
+                          }
+                          setConfirmDeleteKey(null);
+                        }
+                        onUpdateList(listPageKey, idx);
+                      }}
+                    >
+                      {item.isCounter ? (
+                        `${item.name} ${item.value}${item.limit !== null ? `/${item.limit}` : ''}`
+                      ) : (
+                        isConfirming ? `削除？ ${item.displayText}` : item.displayText
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </>
         );
       }
       case 'drop': {
         const drops = displayedList?.drops ?? [];
-        const entries: Array<{ ship: string; count?: number }> = [];
+        const entries: string[] = [];
         if (settings.dropSortMode === 'count') {
           const countMap = new Map<string, number>();
           for (const d of drops) {
@@ -867,38 +863,27 @@ export const InfoPanel = memo(function InfoPanel({
             .sort((a, b) => b[1] - a[1])
             .slice(0, settings.dropRecentLimit);
           for (const [ship, count] of sorted) {
-            entries.push({ ship, count });
+            entries.push(`${ship} ×${count}`);
           }
         } else {
           const recent = drops.slice(-settings.dropRecentLimit).reverse();
           for (const d of recent) {
-            entries.push({ ship: d.ship });
+            entries.push(d.ship);
           }
         }
 
         return (
           <>
-            <span className="kco-card-label kco-drop-label">ドロップ</span>
+            <b className="kco-cell-label">ドロップ</b>
             <div
-              className="kco-list-scroller"
+              className="kco-cell-content kco-list-scroller"
               onWheel={onListWheel}
               onPointerDown={onListPointerDown}
               onPointerMove={onListPointerMove}
               onPointerUp={onListPointerEnd}
               onPointerCancel={onListPointerEnd}
             >
-              {entries.length === 0 ? (
-                <span className="kco-drop-empty">記録なし</span>
-              ) : (
-                entries.map((entry, idx) => (
-                  <span key={`${entry.ship}-${idx}`} className="kco-tag is-drop">
-                    <span>{entry.ship}</span>
-                    {entry.count !== undefined ? (
-                      <span className="kco-tag-badge">{entry.count}</span>
-                    ) : null}
-                  </span>
-                ))
-              )}
+              {entries.length === 0 ? '記録なし' : entries.join('　')}
             </div>
           </>
         );
@@ -915,216 +900,130 @@ export const InfoPanel = memo(function InfoPanel({
     .filter(Boolean)
     .join(' ');
 
+  const rowCount = Math.max(1, activeRows.length);
+  const panelHeight = 14 + rowCount * 38;
+
   return (
     <>
       <div
         ref={panelRef}
         id="kco-panel-info"
         className={panelClasses}
-        style={{ left: `${left}px`, top: `${top}px`, width: `${width}px` }}
+        style={{ left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${panelHeight}px` }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
         }}
       >
-        <div className="kco-drag-bar" {...dragHandlers}>
-          <span className="kco-grip-dots" aria-hidden="true" />
-          <span className="kco-drag-icon">
-            <IconInfo size={11} />
-          </span>
-          <span className="kco-drag-title">INFORMATION</span>
-          {isEditing ? (
-            <div className="kco-header-actions">
-              <button
-                type="button"
-                className={`kco-edit-toggle${settings.snapEnabled ? ' is-active' : ''}`}
-                aria-pressed={settings.snapEnabled}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleSnap();
-                }}
-              >
-                <IconMagnet size={10} />
-                <span>{settings.snapEnabled ? 'スナップ' : 'スナップOFF'}</span>
-              </button>
-              <button
-                type="button"
-                className="kco-edit-toggle is-active"
-                aria-label="レイアウト編集を完了"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleEdit();
-                }}
-              >
-                <IconCheck size={10} />
-                <span>完了</span>
-              </button>
+        <div className="kco-grip" {...dragHandlers} />
+
+        <div className="kco-info-rows" ref={bodyRef}>
+          {activeRows.length === 0 ? (
+            <div className="kco-info-row kco-info-row-empty" data-row-num={1}>
+              カードなし
             </div>
           ) : (
-            <div className="kco-header-actions">
-              <button
-                type="button"
-                className="kco-edit-toggle"
-                aria-label="レイアウトを編集"
-                title="カード配置を編集"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleEdit();
-                }}
-              >
-                <IconEdit size={10} />
-                <span>編集</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="kco-info-body" ref={bodyRef}>
-          {activeRows.map(({ rowNum, cards }) => (
-            <div key={rowNum} className="kco-info-row" data-row-num={rowNum}>
-              {cards.map((cardCfg, idx) => {
-                const stack = stacksByAnchor.get(cardCfg.id);
-                const members = stack?.members ?? [cardCfg.id];
-                const isSingleListWithItems = !stack && cardCfg.id === 'list' && settings.lists.length > 0;
-                const listPagesForCard = settings.listDisplayMode === 'rotation'
-                  ? listRotationPages
-                  : settings.lists.map(item => item.id);
-                const rotationEntries = stack || isSingleListWithItems
-                  ? getCardRotationEntries(members.filter(isVisibleCard), listPagesForCard)
-                  : null;
-                const forcedListKey = isSingleListWithItems && settings.listDisplayMode === 'sortie' && activeList
-                  ? `list:${activeList.id}`
-                  : undefined;
-                return (
-                  <Fragment key={stack?.id ?? cardCfg.id}>
-                    <div
-                      className={`kco-card kco-card-${cardCfg.id}${stack ? ' kco-card-stack' : ''}`}
-                      data-card-id={cardCfg.id}
-                      style={{
-                        flex: cardCfg.flex === null ? (stack ? `0 0 ${stack.autoWidth ?? 140}px` : '0 0 auto') : `${cardCfg.flex} 1 0`
-                      }}
-                      onContextMenu={(e) => {
-                        if (isEditing) e.preventDefault();
-                      }}
-                      onClickCapture={(e) => {
-                        if ((e.currentTarget as HTMLElement).dataset.suppressClick === '1') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          delete (e.currentTarget as HTMLElement).dataset.suppressClick;
-                        }
-                      }}
-                      onPointerDown={(e) => startCardPointerSequence(e, cardCfg)}
-                    >
-                      {isSingleListWithItems && cardCfg.flex === null && settings.lists[0] ? (
-                        <div className="kco-list-size" inert aria-hidden="true">{renderCardBody('list', settings.lists[0].id)}</div>
-                      ) : null}
-                      {rotationEntries ? (
-                        <CardRotation
-                          key={members.join(',')}
-                          entries={rotationEntries}
-                          intervalSeconds={stack?.intervalSeconds ?? settings.listRotationSeconds}
-                          effect={stack?.effect ?? 'fade'}
-                          running={!isEditing}
-                          forcedKey={forcedListKey}
-                          onCurrentChange={(entry) => {
-                            if (entry.cardId === 'list' && entry.pageKey) {
-                              setDisplayedListId(entry.pageKey);
-                            }
-                          }}
-                          renderCard={renderCardBody}
-                        />
-                      ) : renderCardBody(cardCfg.id)}
-                      {isEditing ? (
-                        <div className="kco-card-editor">
-                          <button
-                            type="button"
-                            className={`kco-card-auto-btn${cardCfg.flex === null ? ' is-auto' : ''}`}
-                            aria-pressed={cardCfg.flex === null}
-                            aria-label={`${CARD_LABELS[cardCfg.id]}の幅自動調整切替`}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleCardAutoWidth(cardCfg, rowNum);
+            activeRows.map(({ rowNum, cards }) => (
+              <div key={rowNum} className="kco-info-row" data-row-num={rowNum}>
+                {cards.map((cardCfg, idx) => {
+                  const stack = stacksByAnchor.get(cardCfg.id);
+                  const members = stack?.members ?? [cardCfg.id];
+                  const isSingleListWithItems = !stack && cardCfg.id === 'list' && settings.lists.length > 0;
+                  const listPagesForCard = settings.listDisplayMode === 'rotation'
+                    ? listRotationPages
+                    : settings.lists.map(item => item.id);
+                  const rotationEntries = stack || isSingleListWithItems
+                    ? getCardRotationEntries(members.filter(isVisibleCard), listPagesForCard)
+                    : null;
+                  const forcedListKey = isSingleListWithItems && settings.listDisplayMode === 'sortie' && activeList
+                    ? `list:${activeList.id}`
+                    : undefined;
+                  return (
+                    <Fragment key={stack?.id ?? cardCfg.id}>
+                      <div
+                        className={`kco-card kco-cell kco-card-${cardCfg.id}${stack ? ' kco-card-stack' : ''}`}
+                        data-card-id={cardCfg.id}
+                        style={{
+                          flex: cardCfg.flex === null ? (stack ? `0 0 ${stack.autoWidth ?? 140}px` : '0 0 auto') : `${cardCfg.flex} 1 0`
+                        }}
+                        onContextMenu={(e) => {
+                          if (isEditing) e.preventDefault();
+                        }}
+                        onClickCapture={(e) => {
+                          if ((e.currentTarget as HTMLElement).dataset.suppressClick === '1') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            delete (e.currentTarget as HTMLElement).dataset.suppressClick;
+                          }
+                        }}
+                        onPointerDown={(e) => startCardPointerSequence(e, cardCfg)}
+                      >
+                        {isSingleListWithItems && cardCfg.flex === null && settings.lists[0] ? (
+                          <div className="kco-list-size" inert aria-hidden="true">{renderCardBody('list', settings.lists[0].id)}</div>
+                        ) : null}
+                        {rotationEntries ? (
+                          <CardRotation
+                            key={members.join(',')}
+                            entries={rotationEntries}
+                            intervalSeconds={stack?.intervalSeconds ?? settings.listRotationSeconds}
+                            effect={stack?.effect ?? 'fade'}
+                            running={!isEditing}
+                            forcedKey={forcedListKey}
+                            onCurrentChange={(entry) => {
+                              if (entry.cardId === 'list' && entry.pageKey) {
+                                setDisplayedListId(entry.pageKey);
+                              }
                             }}
-                          >
-                            {cardCfg.flex === null ? 'AUTO' : '手動'}
-                          </button>
-                          {members.map((id) => (
-                            <div
-                              key={id}
-                              data-stack-member={id}
-                              className="kco-card-editor-member"
-                              title={CARD_LABELS[id]}
-                              onPointerDown={(e) => {
+                            renderCard={renderCardBody}
+                          />
+                        ) : renderCardBody(cardCfg.id)}
+                        {isEditing ? (
+                          <div className="kco-card-editor">
+                            <span className="kco-cell-content kco-grow">
+                              {members.map((id) => CARD_LABELS[id]).join('/')}
+                            </span>
+                            <button
+                              type="button"
+                              className={`kco-card-auto-btn${cardCfg.flex === null ? ' is-auto' : ''}`}
+                              aria-pressed={cardCfg.flex === null}
+                              aria-label={`${CARD_LABELS[cardCfg.id]}の幅自動調整切替`}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
                                 e.stopPropagation();
-                                const member = settings.cards.find((card) => card.id === id);
-                                if (member) startCardPointerSequence(e, member);
+                                toggleCardAutoWidth(cardCfg, rowNum);
                               }}
                             >
-                              <span>{CARD_LABELS[id]}</span>
-                              <button
-                                type="button"
-                                className="kco-card-hide-btn"
-                                title={`${CARD_LABELS[id]}を非表示にする`}
-                                aria-label={`${CARD_LABELS[id]}を非表示にする`}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={() => onUpdateCards(moveInfoCard(settings, id, { row: 0 }))}
-                              >
-                                <IconClose size={11} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
+                              {cardCfg.flex === null ? 'AUTO' : '手動'}
+                            </button>
+                            <button
+                              type="button"
+                              className="kco-card-hide-btn"
+                              title={`${CARD_LABELS[cardCfg.id]}を非表示にする`}
+                              aria-label={`${CARD_LABELS[cardCfg.id]}を非表示にする`}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onUpdateCards(moveInfoCard(settings, cardCfg.id, { row: 0 }));
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                      {isEditing && idx < cards.length - 1 ? (
+                        <div
+                          className="kco-card-splitter"
+                          title="左右ドラッグで幅調整 (ダブルタップでリセット)"
+                          onPointerDown={(e) => startSplitterDrag(e, cardCfg, cards[idx + 1])}
+                        />
                       ) : null}
-                    </div>
-                    {isEditing && idx < cards.length - 1 ? (
-                      <div
-                        className="kco-card-splitter"
-                        title="左右ドラッグで幅調整 (ダブルタップでリセット)"
-                        onPointerDown={(e) => startSplitterDrag(e, cardCfg, cards[idx + 1])}
-                      />
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </div>
-          ))}
-
-          {visibleNewRowDrop || (isEditing && hiddenCards.length > 0) ? (
-            <div className="kco-info-edit-tray">
-              {visibleNewRowDrop ? (
-                <div className="kco-new-row-drop" data-new-row={visibleNewRowDrop}>
-                  ＋ {visibleNewRowDrop}行目へカードをドロップ
-                </div>
-              ) : null}
-
-              {isEditing && hiddenCards.length > 0 ? (
-                <div className="kco-hidden-tray">
-                  <span className="kco-hidden-tray-label">非表示 (ドラッグまたはタップで復帰):</span>
-                  {hiddenCards.map((cfg) => (
-                    <button
-                      key={cfg.id}
-                      type="button"
-                      className="kco-hidden-restore-chip"
-                      onPointerDown={(e) => startCardPointerSequence(e, cfg)}
-                      onClick={() => {
-                        const fallbackRow =
-                          activeRows.length > 0 ? activeRows[activeRows.length - 1].rowNum : 1;
-                        onUpdateCards({ cards: settings.cards.map((c) =>
-                          c.id === cfg.id ? { ...c, row: fallbackRow } : c
-                        ) });
-                      }}
-                    >
-                      ＋ {CARD_LABELS[cfg.id]}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+                    </Fragment>
+                  );
+                })}
+              </div>
+            ))
+          )}
 
           <div ref={snapGuideRef} className="kco-snap-guide" style={{ display: 'none' }}>
             <span ref={snapBadgeRef} className="kco-snap-badge" />
@@ -1140,6 +1039,75 @@ export const InfoPanel = memo(function InfoPanel({
           onPointerCancel={finishResize}
           onLostPointerCapture={finishResize}
         />
+
+        {isEditing ? (
+          <div className="kco-tray">
+            <span>端で並べ替え・中央で重ねる</span>
+            <button
+              type="button"
+              className="kco-btn is-on"
+              aria-label="レイアウト編集を完了"
+              onClick={onToggleEdit}
+            >
+              <IconCheck size={14} />
+              <span>完了</span>
+            </button>
+            <button
+              type="button"
+              className={`kco-btn${settings.snapEnabled ? ' is-on' : ''}`}
+              aria-pressed={settings.snapEnabled}
+              onClick={onToggleSnap}
+            >
+              吸着 {settings.snapEnabled ? 'ON' : 'OFF'}
+            </button>
+            {visibleNewRowDrop ? (
+              <div className="kco-new-row-drop" data-new-row={visibleNewRowDrop}>
+                ＋ 新しい行へドロップ
+              </div>
+            ) : null}
+            {hiddenCards.map((cfg) => (
+              <button
+                key={cfg.id}
+                type="button"
+                className="kco-btn"
+                onPointerDown={(e) => startCardPointerSequence(e, cfg)}
+                onClick={() => {
+                  const fallbackRow =
+                    activeRows.length > 0 ? activeRows[activeRows.length - 1].rowNum : 1;
+                  onUpdateCards({
+                    cards: settings.cards.map((c) =>
+                      c.id === cfg.id ? { ...c, row: fallbackRow } : c
+                    )
+                  });
+                }}
+              >
+                復帰 {CARD_LABELS[cfg.id]}
+              </button>
+            ))}
+            {settings.cardStacks.flatMap((stack) =>
+              stack.members.map((memberId) => {
+                const memberCfg = settings.cards.find((c) => c.id === memberId);
+                if (!memberCfg) return null;
+                return (
+                  <button
+                    key={`sep-${memberId}`}
+                    type="button"
+                    className="kco-btn"
+                    onPointerDown={(e) => startCardPointerSequence(e, memberCfg)}
+                    onClick={() => {
+                      const anchorRow = memberCfg.row || 1;
+                      onUpdateCards(
+                        moveInfoCard(settings, memberId, { row: anchorRow })
+                      );
+                    }}
+                  >
+                    分離 {CARD_LABELS[memberId]}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        ) : null}
       </div>
 
       {ghostLabel ? (

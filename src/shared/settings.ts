@@ -4,6 +4,7 @@ import type {
   CardRow,
   CardStack,
   CardStackEffect,
+  CloudKindColors,
   DropRecord,
   ListPageData,
   OverlaySettings
@@ -36,6 +37,15 @@ export function createDefaultCards(): CardConfig[] {
   ];
 }
 
+export const DEFAULT_CLOUD_COLORS: CloudKindColors = {
+  akashi: '#6ee7b7',
+  expedition: '#7dd3fc',
+  repair: '#fdba74',
+  build: '#c4b5fd',
+  fatigue: '#fca5a5',
+  manual: '#5eead4'
+};
+
 export const DEFAULT_SETTINGS: OverlaySettings = {
   timerVisible: true,
   infoVisible: true,
@@ -47,9 +57,13 @@ export const DEFAULT_SETTINGS: OverlaySettings = {
   timerMode: 'always',
   numpadEnabled: true,
   snapEnabled: true,
-  bgOpacity: 0.9,
-  blur: 12,
+  bgOpacity: 0.64,
+  blur: 16,
   scale: 1.0,
+  accentColor: '#ffc494',
+  panelBgColor: '#1a151a',
+  textColor: '#fffaf6',
+  cloudColors: { ...DEFAULT_CLOUD_COLORS },
 
   cards: createDefaultCards(),
   cardStacks: [],
@@ -99,6 +113,48 @@ function enumVal<T extends string>(value: unknown, allowed: readonly T[], fallba
   return typeof value === 'string' && (allowed as readonly string[]).includes(value)
     ? (value as T)
     : fallback;
+}
+
+function normalizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function buildThemeCssVars(
+  settings: Pick<OverlaySettings, 'accentColor' | 'panelBgColor' | 'textColor' | 'cloudColors'>
+): Record<string, string> {
+  const accent = normalizeHexColor(settings.accentColor, DEFAULT_SETTINGS.accentColor);
+  const panelBg = normalizeHexColor(settings.panelBgColor, DEFAULT_SETTINGS.panelBgColor);
+  const text = normalizeHexColor(settings.textColor, DEFAULT_SETTINGS.textColor);
+  const cc = settings.cloudColors ?? DEFAULT_CLOUD_COLORS;
+  const [ar, ag, ab] = hexToRgb(accent);
+  const [br, bg, bb] = hexToRgb(panelBg);
+  const accentInk = 0.299 * ar + 0.587 * ag + 0.114 * ab >= 155 ? '#341f13' : '#fffaf6';
+  return {
+    '--kco-accent': accent,
+    '--kco-accent-hover': `color-mix(in srgb, ${accent} 82%, white)`,
+    '--kco-accent-ink': accentInk,
+    '--kco-selection': `rgba(${ar}, ${ag}, ${ab}, 0.33)`,
+    '--kco-panel-bg-rgb': `${br}, ${bg}, ${bb}`,
+    '--kco-popup-base': panelBg,
+    '--kco-popup-bg': `rgba(${br}, ${bg}, ${bb}, 0.86)`,
+    '--kco-float-bg': `rgba(${br}, ${bg}, ${bb}, 0.96)`,
+    '--kco-tray-bg': `rgba(${br}, ${bg}, ${bb}, 0.93)`,
+    '--kco-text-primary': text,
+    '--kco-text-secondary': `color-mix(in srgb, ${text} 88%, ${accent})`,
+    '--kco-cloud-akashi': normalizeHexColor(cc.akashi, DEFAULT_CLOUD_COLORS.akashi),
+    '--kco-cloud-expedition': normalizeHexColor(cc.expedition, DEFAULT_CLOUD_COLORS.expedition),
+    '--kco-cloud-repair': normalizeHexColor(cc.repair, DEFAULT_CLOUD_COLORS.repair),
+    '--kco-cloud-build': normalizeHexColor(cc.build, DEFAULT_CLOUD_COLORS.build),
+    '--kco-cloud-fatigue': normalizeHexColor(cc.fatigue, DEFAULT_CLOUD_COLORS.fatigue),
+    '--kco-cloud-manual': normalizeHexColor(cc.manual, DEFAULT_CLOUD_COLORS.manual)
+  };
 }
 
 export function normalizeCards(input: unknown): CardConfig[] {
@@ -245,6 +301,20 @@ export function normalizeSettings(input?: Partial<OverlaySettings> | Record<stri
     bgOpacity: clampNum(src.bgOpacity, DEFAULT_SETTINGS.bgOpacity, 0, 1),
     blur: clampNum(src.blur, DEFAULT_SETTINGS.blur, 0, 20),
     scale: clampNum(src.scale, DEFAULT_SETTINGS.scale, 0.1, 3.0),
+    accentColor: normalizeHexColor(src.accentColor, DEFAULT_SETTINGS.accentColor),
+    panelBgColor: normalizeHexColor(src.panelBgColor, DEFAULT_SETTINGS.panelBgColor),
+    textColor: normalizeHexColor(src.textColor, DEFAULT_SETTINGS.textColor),
+    cloudColors: (() => {
+      const raw = (src.cloudColors && typeof src.cloudColors === 'object' ? src.cloudColors : {}) as Record<string, unknown>;
+      return {
+        akashi: normalizeHexColor(raw.akashi, DEFAULT_CLOUD_COLORS.akashi),
+        expedition: normalizeHexColor(raw.expedition, DEFAULT_CLOUD_COLORS.expedition),
+        repair: normalizeHexColor(raw.repair, DEFAULT_CLOUD_COLORS.repair),
+        build: normalizeHexColor(raw.build, DEFAULT_CLOUD_COLORS.build),
+        fatigue: normalizeHexColor(raw.fatigue, DEFAULT_CLOUD_COLORS.fatigue),
+        manual: normalizeHexColor(raw.manual, DEFAULT_CLOUD_COLORS.manual)
+      };
+    })(),
 
     cards,
     cardStacks: normalizeCardStacks(src.cardStacks, cards),
