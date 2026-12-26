@@ -89,7 +89,11 @@ export interface OverlaySettings {
   controlFrame: boolean;
   timerClickThrough: boolean;
   timerMode: TimerMode;
-  numpadEnabled: boolean;
+  numberInputMode: 'slide' | 'numpad' | 'off';
+  slideReverse: boolean;
+  slideAcceleration: boolean;
+  slideStrength: number;
+  slideSensitivity: number;
   snapEnabled: boolean;
   bgOpacity: number; // 0 - 1
   blur: number; // 0 - 20

@@ -16,6 +16,7 @@ import {
   CARD_LABELS,
   createDefaultCards,
   DEFAULT_CLOUD_COLORS,
+  DEFAULT_NUMBER_INPUT,
   DEFAULT_SETTINGS,
   loadSettings,
   normalizePresets,
@@ -457,14 +458,41 @@ export function PopupApp() {
               />
             </label>
             <label className="popup-row">
-              <span>画面内テンキー</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={settings.numpadEnabled}
-                onChange={(e) => commitPatch({ numpadEnabled: e.target.checked })}
-              />
+              <span>数字入力方式</span>
+              <select
+                className="popup-select"
+                value={settings.numberInputMode}
+                onChange={(e) => commitPatch({ numberInputMode: e.target.value as OverlaySettings['numberInputMode'] })}
+              >
+                <option value="slide">スライド</option>
+                <option value="numpad">画面内テンキー</option>
+                <option value="off">無効（キーボードのみ）</option>
+              </select>
             </label>
+            {settings.numberInputMode === 'slide' && (
+              <>
+                <label className="popup-row">
+                  <span>スライド方向を反転（{settings.slideReverse ? '上' : '下'}で増加）</span>
+                  <input type="checkbox" role="switch" checked={settings.slideReverse}
+                    onChange={(e) => commitPatch({ slideReverse: e.target.checked })} />
+                </label>
+                <label className="popup-row">
+                  <span>加速（タイマー・疲労度）</span>
+                  <input type="checkbox" role="switch" checked={settings.slideAcceleration}
+                    onChange={(e) => commitPatch({ slideAcceleration: e.target.checked })} />
+                </label>
+                {settings.slideAcceleration && (
+                  <AppearanceRange label="加速の強さ" unit="%" min={10} max={200} step={5}
+                    value={settings.slideStrength} onCommit={(slideStrength) => commitPatch({ slideStrength })} />
+                )}
+                <AppearanceRange label="スライド感度" unit="%" min={50} max={200} step={5}
+                  value={settings.slideSensitivity} onCommit={(slideSensitivity) => commitPatch({ slideSensitivity })} />
+              </>
+            )}
+            <button type="button" className="popup-btn popup-wide" onClick={() => commitPatch(DEFAULT_NUMBER_INPUT)}>
+              <IconReset size={17} />
+              <span>数字入力を初期値に戻す</span>
+            </button>
             <button
               type="button"
               className="popup-btn popup-wide"

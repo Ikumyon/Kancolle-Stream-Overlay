@@ -10,7 +10,9 @@ import {
   type WheelEvent as ReactWheelEvent
 } from 'react';
 import {
+  IconAutoWidth,
   IconCheck,
+  IconControl,
   IconGrip,
   IconMusic
 } from '../../shared/Icons.tsx';
@@ -179,6 +181,7 @@ export const InfoPanel = memo(function InfoPanel({
 }: InfoPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const newRowRef = useRef<HTMLDivElement>(null);
   const snapGuideRef = useRef<HTMLDivElement>(null);
   const snapBadgeRef = useRef<HTMLSpanElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
@@ -535,7 +538,8 @@ export const InfoPanel = memo(function InfoPanel({
         bodyEl.querySelectorAll('.kco-card').forEach((el) => {
           el.classList.remove('is-insert-before', 'is-insert-after', 'is-stack-target');
         });
-        bodyEl.querySelectorAll('.kco-info-row, .kco-new-row-drop').forEach((el) => {
+        newRowRef.current?.classList.remove('is-drop-row');
+        bodyEl.querySelectorAll('.kco-info-row').forEach((el) => {
           el.classList.remove('is-drop-row');
         });
       };
@@ -558,12 +562,13 @@ export const InfoPanel = memo(function InfoPanel({
         bodyEl.querySelectorAll('.kco-card').forEach((el) => {
           el.classList.remove('is-insert-before', 'is-insert-after', 'is-stack-target');
         });
-        bodyEl.querySelectorAll('.kco-info-row, .kco-new-row-drop').forEach((el) => {
+        newRowRef.current?.classList.remove('is-drop-row');
+        bodyEl.querySelectorAll('.kco-info-row').forEach((el) => {
           el.classList.remove('is-drop-row');
         });
         dropSpec = null;
 
-        const newZone = bodyEl.querySelector('.kco-new-row-drop') as HTMLElement | null;
+        const newZone = newRowRef.current;
         if (newZone) {
           const nr = newZone.getBoundingClientRect();
           if (clientX >= nr.left && clientX <= nr.right && clientY >= nr.top && clientY <= nr.bottom) {
@@ -900,7 +905,7 @@ export const InfoPanel = memo(function InfoPanel({
     .filter(Boolean)
     .join(' ');
 
-  const rowCount = Math.max(1, activeRows.length);
+  const rowCount = Math.max(1, activeRows.length + (visibleNewRowDrop ? 1 : 0));
   const panelHeight = 14 + rowCount * 38;
 
   return (
@@ -918,7 +923,7 @@ export const InfoPanel = memo(function InfoPanel({
         <div className="kco-grip" {...dragHandlers} />
 
         <div className="kco-info-rows" ref={bodyRef}>
-          {activeRows.length === 0 ? (
+          {activeRows.length === 0 && !visibleNewRowDrop ? (
             <div className="kco-info-row kco-info-row-empty" data-row-num={1}>
               カードなし
             </div>
@@ -928,6 +933,9 @@ export const InfoPanel = memo(function InfoPanel({
                 {cards.map((cardCfg, idx) => {
                   const stack = stacksByAnchor.get(cardCfg.id);
                   const members = stack?.members ?? [cardCfg.id];
+                  const cardLabel = members.map((id) => CARD_LABELS[id]).join('/');
+                  const autoWidth = cardCfg.flex === null;
+                  const widthHint = `${cardLabel}の幅：${autoWidth ? '自動（クリックで手動）' : '手動（クリックで自動）'}`;
                   const isSingleListWithItems = !stack && cardCfg.id === 'list' && settings.lists.length > 0;
                   const listPagesForCard = settings.listDisplayMode === 'rotation'
                     ? listRotationPages
@@ -979,21 +987,22 @@ export const InfoPanel = memo(function InfoPanel({
                         ) : renderCardBody(cardCfg.id)}
                         {isEditing ? (
                           <div className="kco-card-editor">
-                            <span className="kco-cell-content kco-grow">
-                              {members.map((id) => CARD_LABELS[id]).join('/')}
+                            <span className="kco-cell-content kco-grow" title={cardLabel}>
+                              {cardLabel}
                             </span>
                             <button
                               type="button"
-                              className={`kco-card-auto-btn${cardCfg.flex === null ? ' is-auto' : ''}`}
-                              aria-pressed={cardCfg.flex === null}
-                              aria-label={`${CARD_LABELS[cardCfg.id]}の幅自動調整切替`}
+                              className={`kco-card-auto-btn${autoWidth ? ' is-auto' : ''}`}
+                              title={widthHint}
+                              aria-pressed={autoWidth}
+                              aria-label={`${cardLabel}の幅を自動調整`}
                               onPointerDown={(e) => e.stopPropagation()}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toggleCardAutoWidth(cardCfg, rowNum);
                               }}
                             >
-                              {cardCfg.flex === null ? 'AUTO' : '手動'}
+                              {autoWidth ? <IconAutoWidth size={15} /> : <IconControl size={15} />}
                             </button>
                             <button
                               type="button"
@@ -1023,6 +1032,12 @@ export const InfoPanel = memo(function InfoPanel({
                 })}
               </div>
             ))
+          )}
+
+          {visibleNewRowDrop && (
+            <div ref={newRowRef} className="kco-new-row-drop" data-new-row={visibleNewRowDrop}>
+              ＋ 新しい行
+            </div>
           )}
 
           <div ref={snapGuideRef} className="kco-snap-guide" style={{ display: 'none' }}>
@@ -1060,11 +1075,6 @@ export const InfoPanel = memo(function InfoPanel({
             >
               吸着 {settings.snapEnabled ? 'ON' : 'OFF'}
             </button>
-            {visibleNewRowDrop ? (
-              <div className="kco-new-row-drop" data-new-row={visibleNewRowDrop}>
-                ＋ 新しい行へドロップ
-              </div>
-            ) : null}
             {hiddenCards.map((cfg) => (
               <button
                 key={cfg.id}

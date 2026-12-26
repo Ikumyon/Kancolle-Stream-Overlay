@@ -78,6 +78,14 @@ export function moveInfoCard(layout: CardLayout, id: CardId, drop: CardDrop): Ca
   } else if (targetIndex >= 0) {
     nextCards.splice(targetIndex + (drop.placement === 'right' ? 1 : 0), 0, updated);
   } else {
+    // 空き行が途中にある場合も、新しい行は既存の行の下に追加する。
+    if (drop.row > 0 && !targetId && !cards.some(card => card.row === drop.row)) {
+      const rows = [...new Set(nextCards.map(card => card.row).filter(row => row > 0))].sort();
+      nextCards = nextCards.map(card => card.row === 0 ? card : {
+        ...card, row: (rows.indexOf(card.row) + 1) as CardRow
+      });
+      updated.row = (rows.length + 1) as CardRow;
+    }
     nextCards.push(updated);
   }
   return { cards: nextCards, cardStacks: nextStacks };

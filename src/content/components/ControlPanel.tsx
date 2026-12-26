@@ -21,7 +21,7 @@ import type {
 import { usePointerDrag } from '../hooks/usePointerDrag.ts';
 import type { TimerEngineState } from '../hooks/useTimerEngine.ts';
 
-type InputTargetId = 'manual' | 'condCurr' | 'condTgt' | 'mapMajor' | 'mapMinor' | 'mapSub';
+import { useNumberSlide, type InputTargetId } from '../hooks/useNumberSlide.tsx';
 
 const INPUT_LABELS: Record<InputTargetId, string> = {
   manual: 'タイマー分数',
@@ -167,27 +167,28 @@ export const ControlPanel = memo(function ControlPanel({
     [scale]
   );
 
+  const numpadEnabled = settings.numberInputMode === 'numpad';
   const openNumpad = useCallback(
     (id: InputTargetId) => {
-      if (!settings.numpadEnabled) return;
+      if (!numpadEnabled) return;
       setCloudOpen(false);
       setActiveInput(id);
       positionNumpadFor(id);
     },
-    [positionNumpadFor, settings.numpadEnabled]
+    [positionNumpadFor, numpadEnabled]
   );
 
   useLayoutEffect(() => {
-    if (activeInput && settings.numpadEnabled) {
+    if (activeInput && numpadEnabled) {
       positionNumpadFor(activeInput);
     }
-  }, [activeInput, left, top, positionNumpadFor, settings.numpadEnabled]);
+  }, [activeInput, left, top, positionNumpadFor, numpadEnabled]);
 
   useEffect(() => {
-    if (!settings.numpadEnabled && activeInput) {
+    if (!numpadEnabled && activeInput) {
       setActiveInput(null);
     }
-  }, [activeInput, settings.numpadEnabled]);
+  }, [activeInput, numpadEnabled]);
 
   // クラウド一覧 1秒毎ライブ更新
   useEffect(() => {
@@ -283,7 +284,7 @@ export const ControlPanel = memo(function ControlPanel({
 
   const handleInputChange = useCallback(
     (id: InputTargetId, raw: string) => {
-      const maxLen = id === 'manual' ? 3 : 2;
+      const maxLen = id.startsWith('map') ? 1 : id === 'manual' ? 3 : 2;
       const cleaned = raw.normalize('NFKC').replace(/\D/g, '').slice(0, maxLen);
       if (id === 'manual') {
         setManualText(cleaned);
@@ -295,7 +296,7 @@ export const ControlPanel = memo(function ControlPanel({
         onUpdatePageState({ mapMajor: cleaned });
         if (cleaned.length >= 1) {
           inputRefs.current.mapMinor?.focus();
-          if (settings.numpadEnabled) openNumpad('mapMinor');
+          if (numpadEnabled) openNumpad('mapMinor');
         }
       } else if (id === 'mapMinor') {
         onUpdatePageState({ mapMinor: cleaned });
@@ -309,13 +310,16 @@ export const ControlPanel = memo(function ControlPanel({
       condTgtText,
       onUpdatePageState,
       openNumpad,
-      settings.numpadEnabled
+      numpadEnabled
     ]
   );
 
   const handleInputKeyDown = useCallback(
     (id: InputTargetId, e: ReactKeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') {
+      if (id.startsWith('map') && /^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        handleInputChange(id, e.key);
+      } else if (e.key === 'Enter') {
         e.preventDefault();
         setActiveInput(null);
         if (id === 'manual') handleManualStart();
@@ -326,7 +330,7 @@ export const ControlPanel = memo(function ControlPanel({
         openNumpad('condTgt');
       }
     },
-    [handleCondStart, handleManualStart, openNumpad]
+    [handleCondStart, handleManualStart, handleInputChange, openNumpad]
   );
 
   const handleNumpadDigit = useCallback(
@@ -449,7 +453,42 @@ export const ControlPanel = memo(function ControlPanel({
     setCloudTimers([]);
   }, [settings.cloudNotifyUrl, settings.cloudNotifyToken]);
 
+  const slideEnabled = settings.numberInputMode === 'slide';
+  const slide = useNumberSlide(visible && slideEnabled, settings, (id, value) => {
+    if (id === 'mapMajor') onUpdatePageState({ mapMajor: value });
+    else handleInputChange(id, value);
+  });
+
   if (!visible) return null;
+
+  function numberInput(id: InputTargetId, value: string, placeholder: string) {
+    const isMap = id.startsWith('map');
+    const kind = isMap ? 'map' : id === 'manual' ? 'minutes' : 'cond';
+    const active = activeInput === id || slide.target === id;
+    return (
+      <input
+        ref={(el) => { inputRefs.current[id] = el; }}
+        type="text"
+        inputMode="none"
+        maxLength={isMap ? 1 : id === 'manual' ? 3 : 2}
+        aria-label={INPUT_LABELS[id]}
+        className={`kco-ctrl-input is-${kind}${active ? ' is-numpad-target' : ''}${slideEnabled ? ' is-slide' : ''}`}
+        placeholder={placeholder}
+        value={value}
+        {...slide.handlers}
+        onPointerDown={(e) => {
+          if (slideEnabled) slide.begin(id, e);
+          else openNumpad(id);
+        }}
+        onClick={(e) => e.currentTarget.select()}
+        onChange={(e) => handleInputChange(id, e.target.value)}
+        onKeyDown={(e) => {
+          if (slide.target) slide.cancel();
+          handleInputKeyDown(id, e);
+        }}
+      />
+    );
+  }
 
   const validPresets = settings.timerPresets.filter(
     (p): p is number => typeof p === 'number' && Number.isFinite(p) && p > 0
@@ -490,22 +529,7 @@ export const ControlPanel = memo(function ControlPanel({
               <span className="kco-ctrl-tag is-icon">
                 <IconTimer size={15} className="kco-accent-icon" />
               </span>
-              <input
-                ref={(el) => {
-                  inputRefs.current.manual = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                aria-label={INPUT_LABELS.manual}
-                className={`kco-ctrl-input is-minutes${activeInput === 'manual' ? ' is-numpad-target' : ''}`}
-                placeholder="分"
-                value={manualText}
-                onPointerDown={() => openNumpad('manual')}
-                onClick={(e) => e.currentTarget.select()}
-                onChange={(e) => handleInputChange('manual', e.target.value)}
-                onKeyDown={(e) => handleInputKeyDown('manual', e)}
-              />
+              {numberInput('manual', manualText, '分')}
               <span>分</span>
               <button
                 type="button"
@@ -570,39 +594,9 @@ export const ControlPanel = memo(function ControlPanel({
               >
                 給
               </button>
-              <input
-                ref={(el) => {
-                  inputRefs.current.condCurr = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                aria-label={INPUT_LABELS.condCurr}
-                className={`kco-ctrl-input is-cond${activeInput === 'condCurr' ? ' is-numpad-target' : ''}`}
-                placeholder="現"
-                value={condCurrText}
-                onPointerDown={() => openNumpad('condCurr')}
-                onClick={(e) => e.currentTarget.select()}
-                onChange={(e) => handleInputChange('condCurr', e.target.value)}
-                onKeyDown={(e) => handleInputKeyDown('condCurr', e)}
-              />
+              {numberInput('condCurr', condCurrText, '現')}
               <span>→</span>
-              <input
-                ref={(el) => {
-                  inputRefs.current.condTgt = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                aria-label={INPUT_LABELS.condTgt}
-                className={`kco-ctrl-input is-cond${activeInput === 'condTgt' ? ' is-numpad-target' : ''}`}
-                placeholder="目"
-                value={condTgtText}
-                onPointerDown={() => openNumpad('condTgt')}
-                onClick={(e) => e.currentTarget.select()}
-                onChange={(e) => handleInputChange('condTgt', e.target.value)}
-                onKeyDown={(e) => handleInputKeyDown('condTgt', e)}
-              />
+              {numberInput('condTgt', condTgtText, '目')}
               <button
                 type="button"
                 className="kco-btn kco-ctrl-action"
@@ -631,39 +625,9 @@ export const ControlPanel = memo(function ControlPanel({
               >
                 E
               </button>
-              <input
-                ref={(el) => {
-                  inputRefs.current.mapMajor = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                aria-label={INPUT_LABELS.mapMajor}
-                className={`kco-ctrl-input is-map${activeInput === 'mapMajor' ? ' is-numpad-target' : ''}`}
-                placeholder="1"
-                value={pageState.mapMajor}
-                onPointerDown={() => openNumpad('mapMajor')}
-                onClick={(e) => e.currentTarget.select()}
-                onChange={(e) => handleInputChange('mapMajor', e.target.value)}
-                onKeyDown={(e) => handleInputKeyDown('mapMajor', e)}
-              />
+              {numberInput('mapMajor', pageState.mapMajor, '1')}
               <span>−</span>
-              <input
-                ref={(el) => {
-                  inputRefs.current.mapMinor = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                aria-label={INPUT_LABELS.mapMinor}
-                className={`kco-ctrl-input is-map${activeInput === 'mapMinor' ? ' is-numpad-target' : ''}`}
-                placeholder="1"
-                value={pageState.mapMinor}
-                onPointerDown={() => openNumpad('mapMinor')}
-                onClick={(e) => e.currentTarget.select()}
-                onChange={(e) => handleInputChange('mapMinor', e.target.value)}
-                onKeyDown={(e) => handleInputKeyDown('mapMinor', e)}
-              />
+              {numberInput('mapMinor', pageState.mapMinor, '1')}
               <span className="kco-ctrl-sep" aria-hidden="true" />
               <div className="kco-gauge-wrap">
                 <div className="kco-gauge-group">
@@ -684,22 +648,7 @@ export const ControlPanel = memo(function ControlPanel({
                     );
                   })}
                 </div>
-                <input
-                  ref={(el) => {
-                    inputRefs.current.mapSub = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={2}
-                  aria-label={INPUT_LABELS.mapSub}
-                  className={`kco-ctrl-input is-map${activeInput === 'mapSub' ? ' is-numpad-target' : ''}`}
-                  placeholder="番"
-                  value={pageState.mapSub}
-                  onPointerDown={() => openNumpad('mapSub')}
-                  onClick={(e) => e.currentTarget.select()}
-                  onChange={(e) => handleInputChange('mapSub', e.target.value)}
-                  onKeyDown={(e) => handleInputKeyDown('mapSub', e)}
-                />
+                {numberInput('mapSub', pageState.mapSub, '番')}
               </div>
             </div>
 
@@ -747,7 +696,8 @@ export const ControlPanel = memo(function ControlPanel({
       </div>
 
       {/* 画面内テンキーポップオーバー */}
-      {activeInput && settings.numpadEnabled ? (
+      {slide.rail}
+      {activeInput && numpadEnabled ? (
         <div
           ref={numpadRef}
           role="dialog"

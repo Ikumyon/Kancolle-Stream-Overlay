@@ -53,6 +53,14 @@ export function IconInfo({ size = 17, ...rest }: IconProps) {
   );
 }
 
+export function IconAutoWidth({ size = 17, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, rest)}>
+      <path d="M2 4v16M22 4v16M5 12h14M9 8l-4 4 4 4M15 8l4 4-4 4" />
+    </svg>
+  );
+}
+
 export function IconControl({ size = 17, ...rest }: IconProps) {
   return (
     <svg {...baseProps(size, rest)}>

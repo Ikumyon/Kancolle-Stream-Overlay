@@ -46,6 +46,14 @@ export const DEFAULT_CLOUD_COLORS: CloudKindColors = {
   manual: '#5eead4'
 };
 
+export const DEFAULT_NUMBER_INPUT = {
+  numberInputMode: 'slide',
+  slideReverse: false,
+  slideAcceleration: true,
+  slideStrength: 100,
+  slideSensitivity: 100
+} as const;
+
 export const DEFAULT_SETTINGS: OverlaySettings = {
   timerVisible: true,
   infoVisible: true,
@@ -55,7 +63,7 @@ export const DEFAULT_SETTINGS: OverlaySettings = {
   controlFrame: true,
   timerClickThrough: false,
   timerMode: 'always',
-  numpadEnabled: true,
+  ...DEFAULT_NUMBER_INPUT,
   snapEnabled: true,
   bgOpacity: 0.64,
   blur: 16,
@@ -296,7 +304,11 @@ export function normalizeSettings(input?: Partial<OverlaySettings> | Record<stri
     controlFrame: boolVal(src.controlFrame, DEFAULT_SETTINGS.controlFrame),
     timerClickThrough: boolVal(src.timerClickThrough, DEFAULT_SETTINGS.timerClickThrough),
     timerMode: enumVal(src.timerMode, ['always', 'auto'], DEFAULT_SETTINGS.timerMode),
-    numpadEnabled: boolVal(src.numpadEnabled, DEFAULT_SETTINGS.numpadEnabled),
+    numberInputMode: enumVal(src.numberInputMode, ['slide', 'numpad', 'off'], DEFAULT_SETTINGS.numberInputMode),
+    slideReverse: boolVal(src.slideReverse, DEFAULT_SETTINGS.slideReverse),
+    slideAcceleration: boolVal(src.slideAcceleration, DEFAULT_SETTINGS.slideAcceleration),
+    slideStrength: clampNum(src.slideStrength, DEFAULT_SETTINGS.slideStrength, 10, 200),
+    slideSensitivity: clampNum(src.slideSensitivity, DEFAULT_SETTINGS.slideSensitivity, 50, 200),
     snapEnabled: boolVal(src.snapEnabled, DEFAULT_SETTINGS.snapEnabled),
     bgOpacity: clampNum(src.bgOpacity, DEFAULT_SETTINGS.bgOpacity, 0, 1),
     blur: clampNum(src.blur, DEFAULT_SETTINGS.blur, 0, 20),
